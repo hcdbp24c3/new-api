@@ -541,41 +541,39 @@ func buildModelDevCapabilityFields(local *model.Model, dev modelDevModel, provid
 	return capabilityDiff(local, resolveModelCapability(provider, dev), &dev)
 }
 
-// capabilityDiff lists the fields whose stored value differs from the merged
-// capability. pricing is nil when no catalog entry may set prices.
+// capabilityDiff lists the fields sync would fill in. Sync only fills gaps:
+// a stored value is never overwritten, so local edits and prices survive.
+// pricing is nil when no catalog entry may set prices.
 func capabilityDiff(local *model.Model, capability modelCapabilitySource, pricing *modelDevModel) []modelsDevSyncField {
 	var fields []modelsDevSyncField
-	if capability.ContextLength > 0 && local.ContextLength != capability.ContextLength {
+	if capability.ContextLength > 0 && local.ContextLength == 0 {
 		fields = append(fields, modelsDevSyncField{Field: "context_length", Local: local.ContextLength, Upstream: capability.ContextLength})
 	}
-	if capability.MaxOutputTokens > 0 && local.MaxOutputTokens != capability.MaxOutputTokens {
+	if capability.MaxOutputTokens > 0 && local.MaxOutputTokens == 0 {
 		fields = append(fields, modelsDevSyncField{Field: "max_output_tokens", Local: local.MaxOutputTokens, Upstream: capability.MaxOutputTokens})
 	}
-	if capability.ReasoningKnown && local.Reasoning != capability.Reasoning {
+	if capability.ReasoningKnown && capability.Reasoning && !local.Reasoning {
 		fields = append(fields, modelsDevSyncField{Field: "reasoning", Local: local.Reasoning, Upstream: capability.Reasoning})
 	}
-	if capability.ReasoningEfforts != nil {
-		stored := model.ParseReasoningEfforts(local.ReasoningEfforts)
-		if !slices.Equal(stored, capability.ReasoningEfforts) {
-			encoded, err := common.Marshal(capability.ReasoningEfforts)
-			if err == nil {
-				fields = append(fields, modelsDevSyncField{Field: "reasoning_efforts", Local: stored, Upstream: string(encoded)})
-			}
+	if capability.ReasoningEfforts != nil && len(model.ParseReasoningEfforts(local.ReasoningEfforts)) == 0 {
+		encoded, err := common.Marshal(capability.ReasoningEfforts)
+		if err == nil {
+			fields = append(fields, modelsDevSyncField{Field: "reasoning_efforts", Local: []string(nil), Upstream: string(encoded)})
 		}
 	}
-	if capability.ToolCallKnown && local.ToolCall != capability.ToolCall {
+	if capability.ToolCallKnown && capability.ToolCall && !local.ToolCall {
 		fields = append(fields, modelsDevSyncField{Field: "tool_call", Local: local.ToolCall, Upstream: capability.ToolCall})
 	}
 	if pricing == nil {
 		return fields
 	}
-	if pricing.Cost.Input > 0 && local.PricingInput != pricing.Cost.Input {
+	if pricing.Cost.Input > 0 && local.PricingInput == 0 {
 		fields = append(fields, modelsDevSyncField{Field: "pricing_input", Local: local.PricingInput, Upstream: pricing.Cost.Input})
 	}
-	if pricing.Cost.Output > 0 && local.PricingOutput != pricing.Cost.Output {
+	if pricing.Cost.Output > 0 && local.PricingOutput == 0 {
 		fields = append(fields, modelsDevSyncField{Field: "pricing_output", Local: local.PricingOutput, Upstream: pricing.Cost.Output})
 	}
-	if pricing.Cost.CacheRead > 0 && local.PricingCache != pricing.Cost.CacheRead {
+	if pricing.Cost.CacheRead > 0 && local.PricingCache == 0 {
 		fields = append(fields, modelsDevSyncField{Field: "pricing_cache", Local: local.PricingCache, Upstream: pricing.Cost.CacheRead})
 	}
 	return fields

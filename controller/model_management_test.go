@@ -1041,7 +1041,9 @@ export function parseTaskResult() { return {}; }
 				assert.Equal(t, []string{"matrix-new"}, result.Data.CreatedModels)
 				assert.Equal(t, []string{"Matrix vendor"}, result.Data.CreatedVendors)
 				require.NoError(t, db.First(&persisted, local.Id).Error)
-				assert.Equal(t, "Upstream 0", persisted.Description)
+				// Sync only fills gaps: the stored description survives,
+				// the empty endpoints field is filled.
+				assert.Equal(t, "Local description", persisted.Description)
 				assert.Equal(t, "keep", persisted.Tags)
 				assert.Equal(t, 1, persisted.Status)
 				assert.Zero(t, persisted.VendorID)

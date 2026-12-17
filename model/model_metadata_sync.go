@@ -218,6 +218,34 @@ func ApplyMetadataSync(updates []MetadataSyncUpdate, upstreamVendors map[string]
 				selected = MetadataSyncFields
 			}
 			for _, field := range selected {
+				if !update.Create {
+					// Sync only fills gaps; never overwrite stored values.
+					local := locals[update.ModelName]
+					switch field {
+					case "description":
+						if local.Description != "" {
+							continue
+						}
+					case "icon":
+						if local.Icon != "" {
+							continue
+						}
+					case "tags":
+						if local.Tags != "" {
+							continue
+						}
+					case "endpoints":
+						if local.Endpoints != "" {
+							continue
+						}
+					case "vendor":
+						if local.VendorID != 0 {
+							continue
+						}
+					default:
+						continue
+					}
+				}
 				switch field {
 				case "description":
 					fields[field] = update.Values.Description

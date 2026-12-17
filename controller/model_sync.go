@@ -398,7 +398,17 @@ func SyncUpstreamPreview(c *gin.Context) {
 		_ = common.Unmarshal(localRaw, &localFields)
 		_ = common.Unmarshal(upRaw, &upFields)
 		for _, field := range model.MetadataSyncFields {
-			if local == nil || localFields[field] != upFields[field] {
+			// Sync only fills gaps on existing records; stored values,
+			// status and name rule are never overwritten.
+			if local == nil {
+				candidate.Fields = append(candidate.Fields, metadataSyncField{Field: field, Local: localFields[field], Upstream: upFields[field]})
+				continue
+			}
+			localEmpty := localFields[field] == nil || localFields[field] == ""
+			if field == "vendor" {
+				localEmpty = local.VendorID == 0
+			}
+			if localEmpty && upFields[field] != nil && upFields[field] != "" {
 				candidate.Fields = append(candidate.Fields, metadataSyncField{Field: field, Local: localFields[field], Upstream: upFields[field]})
 			}
 		}
