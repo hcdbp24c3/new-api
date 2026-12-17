@@ -1209,8 +1209,9 @@ func DeleteChannelBatch(c *gin.Context) {
 
 type PatchChannel struct {
 	model.Channel
-	MultiKeyMode *string `json:"multi_key_mode"`
-	KeyMode      *string `json:"key_mode"` // 多key模式下密钥覆盖或者追加
+	MultiKeyMode   *string `json:"multi_key_mode"`
+	KeyMode        *string `json:"key_mode"`         // 多key模式下密钥覆盖或者追加
+	KeyConvertMode *string `json:"key_convert_mode"` // "to_multi" or "to_single": convert the channel between single-key and multi-key
 }
 
 type ChannelStatusRequest struct {
@@ -1301,11 +1302,79 @@ func UpdateChannel(c *gin.Context) {
 		channel.ChannelInfo.MultiKeyMode = constant.MultiKeyMode(*channel.MultiKeyMode)
 	}
 
+	// Converting between single-key and multi-key. The submitted key decides
+	// the result: to_multi splits its lines into keys (an empty key splits
+	// the stored one), to_single requires exactly one key line so no key is
+	// dropped silently.
+	convertMode := ""
+	if channel.KeyConvertMode != nil {
+		convertMode = *channel.KeyConvertMode
+	}
+	splitKeyLines := func(value string) []string {
+		var keys []string
+		for line := range strings.SplitSeq(value, "\n") {
+			if line = strings.TrimSpace(line); line != "" {
+				keys = append(keys, line)
+			}
+		}
+		return keys
+	}
+	if convertMode != "" {
+		keptType := channel.Type
+		if keptType == 0 {
+			keptType = originChannel.Type
+		}
+		otherSettings := channel.GetOtherSettings()
+		if channel.OtherSettings == "" {
+			otherSettings = originChannel.GetOtherSettings()
+		}
+		if keptType == constant.ChannelTypeVertexAi && otherSettings.VertexKeyType != dto.VertexKeyTypeAPIKey {
+			common.ApiErrorT(c, "Key mode conversion is not supported for this channel type")
+			return
+		}
+		switch convertMode {
+		case "to_multi":
+			if originChannel.ChannelInfo.IsMultiKey {
+				common.ApiErrorT(c, "Channel is already in multi-key mode")
+				return
+			}
+		case "to_single":
+			if !originChannel.ChannelInfo.IsMultiKey {
+				common.ApiErrorT(c, "Channel is not in multi-key mode")
+				return
+			}
+			if len(splitKeyLines(channel.Key)) != 1 {
+				common.ApiErrorT(c, "Converting to single-key requires exactly one key")
+				return
+			}
+		default:
+			common.ApiErrorT(c, "Invalid parameters")
+			return
+		}
+	}
+
 	// nextKey is the key the edit sets on a stored key: a submitted key replaces
 	// it, and an empty one keeps it.
 	nextKey := func(stored string) (string, error) { return channel.Key, nil }
+	if convertMode == "to_multi" {
+		nextKey = func(stored string) (string, error) {
+			source := channel.Key
+			if strings.TrimSpace(source) == "" {
+				source = stored
+			}
+			keys := splitKeyLines(source)
+			if len(keys) == 0 {
+				return "", common.NewMessage("Converting to multi-key requires at least one key")
+			}
+			return strings.Join(keys, "\n"), nil
+		}
+	} else if convertMode == "to_single" {
+		nextKey = func(stored string) (string, error) {
+			return splitKeyLines(channel.Key)[0], nil
+		}
+	}
 	// 处理多key模式下的密钥追加/覆盖逻辑
-	if channel.KeyMode != nil && *channel.KeyMode == "append" && channel.ChannelInfo.IsMultiKey {
+	if convertMode == "" && channel.KeyMode != nil && *channel.KeyMode == "append" && channel.ChannelInfo.IsMultiKey {
 		// 追加模式：将新密钥添加到现有密钥列表
 		nextKey = func(stored string) (string, error) {
 			if stored == "" {
@@ -1386,6 +1455,28 @@ func UpdateChannel(c *gin.Context) {
 	// An edit that leaves the key as it read it writes no key, so it cannot put
 	// back a credential a refresh replaced meanwhile.
 	keyChanged := requestedKey != "" && requestedKey != originChannel.Key
+	if convertMode != "" {
+		// The conversion starts from a clean per-key state. Fresh keys also
+		// bring an auto-disabled channel back; a manually disabled channel
+		// stays off.
+		channel.ChannelInfo.MultiKeyStatusList = nil
+		channel.ChannelInfo.MultiKeyDisabledReason = nil
+		channel.ChannelInfo.MultiKeyDisabledTime = nil
+		channel.ChannelInfo.MultiKeyPollingIndex = 0
+		if channel.ChannelInfo.MultiKeyMode == "" {
+			channel.ChannelInfo.MultiKeyMode = constant.MultiKeyModeRandom
+		}
+		if convertMode == "to_multi" {
+			channel.ChannelInfo.IsMultiKey = true
+			channel.ChannelInfo.MultiKeySize = len(splitKeyLines(requestedKey))
+		} else {
+			channel.ChannelInfo.IsMultiKey = false
+			channel.ChannelInfo.MultiKeySize = 0
+		}
+		if originChannel.Status == common.ChannelStatusAutoDisabled {
+			channel.Status = common.ChannelStatusEnabled
+		}
+	}
 	// A type or setting left out keeps the stored one.
 	keptKey, keptType, keptPluginKey := originChannel.Key, channel.Type, channel.GetSetting().TaskPluginKey
 	if keyChanged {
@@ -1475,6 +1566,9 @@ func UpdateChannel(c *gin.Context) {
 	}
 	if keyChanged {
 		changedFields = append(changedFields, "key")
+	}
+	if convertMode != "" {
+		changedFields = append(changedFields, "key_mode_conversion")
 	}
 	updateAudit := map[string]any{
 		"id":             channel.Id,

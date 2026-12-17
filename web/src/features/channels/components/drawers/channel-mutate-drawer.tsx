@@ -334,6 +334,7 @@ const SENSITIVE_FORM_FIELDS = [
   'openai_organization',
   'other',
   'key_mode',
+  'key_convert_mode',
   'param_override',
   'header_override',
   'settings',
@@ -741,6 +742,7 @@ export function ChannelMutateDrawer({
   const multiKeyMode = formValues.multi_key_mode
   const multiKeyType = formValues.multi_key_type
   const keyMode = formValues.key_mode
+  const keyConvertMode = formValues.key_convert_mode
   const currentGroups = formValues.group
   const currentType = formValues.type
   const baseUrlPlaceholder = [
@@ -855,6 +857,8 @@ export function ChannelMutateDrawer({
   const isChannelDetailLoading = isEditing && isChannelLoading
   const supportsMultiKeyAddMode =
     currentType !== 57 && !(currentType === 41 && vertexKeyType === 'api_key')
+  const supportsKeyConvert =
+    currentType !== 57 && !(currentType === 41 && vertexKeyType !== 'api_key')
   const addModeOptions = useMemo(
     () =>
       supportsMultiKeyAddMode
@@ -5005,7 +5009,15 @@ export function ChannelMutateDrawer({
                     }
 
                     let keyDescription: ReactNode = t(FIELD_DESCRIPTIONS.KEY)
-                    if (isEditing) {
+                    if (isEditing && keyConvertMode === 'to_single') {
+                      keyDescription = t(
+                        'Enter exactly one key: it becomes the channel key and the other keys are removed'
+                      )
+                    } else if (isEditing && keyConvertMode === 'to_multi') {
+                      keyDescription = t(
+                        'Enter one key per line, or leave empty to split the current key by line'
+                      )
+                    } else if (isEditing) {
                       let keyModeDescription = t(
                         'Append mode: New keys will be added to the end of the existing key list'
                       )
@@ -5169,62 +5181,146 @@ export function ChannelMutateDrawer({
                 </div>
               )}
 
-              {isEditing && isMultiKeyChannel && !pluginLogin && (
+              {isEditing && !pluginLogin && supportsKeyConvert && (
                 <FormField
                   control={form.control}
-                  name='key_mode'
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t('Key Update Mode')}</FormLabel>
-                      <Select
-                        disabled={sensitiveLocked}
-                        items={[
-                          {
-                            value: 'append',
-                            label: t('Append to existing keys'),
-                          },
-                          {
-                            value: 'replace',
-                            label: t('Replace all existing keys'),
-                          },
-                        ]}
-                        onValueChange={(v) => {
-                          queueMicrotask(() => field.onChange(v))
-                        }}
-                        value={field.value}
-                      >
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent alignItemWithTrigger={false}>
-                          <SelectGroup>
-                            <SelectItem value='append'>
-                              {t('Append to existing keys')}
-                            </SelectItem>
-                            <SelectItem value='replace'>
-                              {t('Replace all existing keys')}
-                            </SelectItem>
-                          </SelectGroup>
-                        </SelectContent>
-                      </Select>
-                      <FormDescription>
-                        {field.value === 'replace'
-                          ? t(
-                              'Replace mode: Will completely replace all existing keys'
-                            )
-                          : t(
-                              'Append mode: New keys will be added to the end of the existing key list'
-                            )}
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
+                  name='key_convert_mode'
+                  render={({ field }) => {
+                    let convertDescription = t(
+                      'Convert this channel between single-key and multi-key mode'
+                    )
+                    if (field.value === 'to_single') {
+                      convertDescription = t(
+                        'Enter exactly one key above: it becomes the channel key and the other keys are removed'
+                      )
+                    } else if (field.value === 'to_multi') {
+                      convertDescription = t(
+                        'The key field above becomes the key list, one key per line'
+                      )
+                    }
+                    return (
+                      <FormItem>
+                        <FormLabel>{t('Key Mode')}</FormLabel>
+                        <Select
+                          disabled={sensitiveLocked}
+                          items={[
+                            {
+                              value: 'keep',
+                              label: t(
+                                isMultiKeyChannel
+                                  ? 'Keep multi-key mode'
+                                  : 'Keep single-key mode'
+                              ),
+                            },
+                            isMultiKeyChannel
+                              ? {
+                                  value: 'to_single',
+                                  label: t('Convert to single-key'),
+                                }
+                              : {
+                                  value: 'to_multi',
+                                  label: t('Convert to multi-key'),
+                                },
+                          ]}
+                          onValueChange={(v) => {
+                            queueMicrotask(() => field.onChange(v))
+                          }}
+                          value={field.value ?? 'keep'}
+                        >
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent alignItemWithTrigger={false}>
+                            <SelectGroup>
+                              <SelectItem value='keep'>
+                                {t(
+                                  isMultiKeyChannel
+                                    ? 'Keep multi-key mode'
+                                    : 'Keep single-key mode'
+                                )}
+                              </SelectItem>
+                              {isMultiKeyChannel ? (
+                                <SelectItem value='to_single'>
+                                  {t('Convert to single-key')}
+                                </SelectItem>
+                              ) : (
+                                <SelectItem value='to_multi'>
+                                  {t('Convert to multi-key')}
+                                </SelectItem>
+                              )}
+                            </SelectGroup>
+                          </SelectContent>
+                        </Select>
+                        <FormDescription>{convertDescription}</FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )
+                  }}
                 />
               )}
 
-              {(isMultiKeyChannel ||
+              {isEditing &&
+                isMultiKeyChannel &&
+                !pluginLogin &&
+                keyConvertMode !== 'to_single' && (
+                  <FormField
+                    control={form.control}
+                    name='key_mode'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Key Update Mode')}</FormLabel>
+                        <Select
+                          disabled={sensitiveLocked}
+                          items={[
+                            {
+                              value: 'append',
+                              label: t('Append to existing keys'),
+                            },
+                            {
+                              value: 'replace',
+                              label: t('Replace all existing keys'),
+                            },
+                          ]}
+                          onValueChange={(v) => {
+                            queueMicrotask(() => field.onChange(v))
+                          }}
+                          value={field.value}
+                        >
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent alignItemWithTrigger={false}>
+                            <SelectGroup>
+                              <SelectItem value='append'>
+                                {t('Append to existing keys')}
+                              </SelectItem>
+                              <SelectItem value='replace'>
+                                {t('Replace all existing keys')}
+                              </SelectItem>
+                            </SelectGroup>
+                          </SelectContent>
+                        </Select>
+                        <FormDescription>
+                          {field.value === 'replace'
+                            ? t(
+                                'Replace mode: Will completely replace all existing keys'
+                              )
+                            : t(
+                                'Append mode: New keys will be added to the end of the existing key list'
+                              )}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
+
+              {((isMultiKeyChannel && keyConvertMode !== 'to_single') ||
+                keyConvertMode === 'to_multi' ||
                 (!isEditing && multiKeyMode === 'multi_to_single')) && (
                 <FormField
                   control={form.control}

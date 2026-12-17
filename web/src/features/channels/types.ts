@@ -437,6 +437,7 @@ export interface ChannelFormData {
   // Multi-key specific
   multi_key_mode?: 'single' | 'batch' | 'multi_to_single'
   multi_key_type?: 'random' | 'polling'
+  key_convert_mode?: 'to_multi' | 'to_single'
   batch_add_set_key_prefix_2_name?: boolean
 }
 

@@ -263,6 +263,7 @@ export const channelFormSchema = z
     multi_key_type: z.enum(['random', 'polling']).optional(),
     batch_add_set_key_prefix_2_name: z.boolean().optional(),
     key_mode: z.enum(['append', 'replace']).optional(), // For editing multi-key channels
+    key_convert_mode: z.enum(['keep', 'to_multi', 'to_single']).optional(), // Convert single/multi-key while editing
     // Channel extra settings (stored in setting JSON, not sent directly)
     force_format: z.boolean().optional(),
     thinking_to_content: z.boolean().optional(),
@@ -430,6 +431,19 @@ export const channelFormSchema = z
       )
     }
 
+    if (data.key_convert_mode === 'to_single') {
+      const keyLines = (data.key || '')
+        .split('\n')
+        .filter((line) => line.trim() !== '')
+      if (keyLines.length !== 1) {
+        addRequiredIssue(
+          ctx,
+          'key',
+          'Converting to single-key requires exactly one key'
+        )
+      }
+    }
+
     const protocol = normalizeHttpProtocol(data.http_protocol)
     const shards = data.http2_connection_shards ?? 1
     if (shards < 1 || shards > MAX_HTTP2_CONNECTION_SHARDS) {
@@ -483,6 +497,7 @@ export const CHANNEL_FORM_DEFAULT_VALUES: ChannelFormValues = {
   multi_key_type: 'random',
   batch_add_set_key_prefix_2_name: false,
   key_mode: 'append',
+  key_convert_mode: 'keep',
   // Channel extra settings
   force_format: false,
   thinking_to_content: false,
@@ -747,6 +762,7 @@ export function transformChannelToFormDefaults(
     multi_key_type: channel.channel_info.multi_key_mode || 'random',
     batch_add_set_key_prefix_2_name: false,
     key_mode: 'append', // Default to append mode for editing multi-key channels
+    key_convert_mode: 'keep',
     // Channel extra settings
     ...extraSettings,
     // Type-specific settings
