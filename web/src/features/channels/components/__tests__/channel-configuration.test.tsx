@@ -1183,7 +1183,9 @@ test.each(['create', 'edit'] as const)(
       />
     )
     if (mode === 'create') {
-      await user.click(screen.getByRole('option', { name: /^VolcEngine / }))
+      await user.click(
+        screen.getByRole('option', { name: 'VolcEngine Built-in #45' })
+      )
       fireEvent.change(screen.getByLabelText('API Key *'), {
         target: { value: 'test-key' },
       })
