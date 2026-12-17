@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { DescriptionDialog } from './dialogs/description-dialog'
 import { MissingModelsDialog } from './dialogs/missing-models-dialog'
+import { ModelSquareOrderDialog } from './dialogs/model-square-order-dialog'
 import { ModelsDevSyncDialog } from './dialogs/models-dev-sync-dialog'
 import { PrefillGroupManagement } from './dialogs/prefill-group-management'
 import { PriceSyncDialog } from './dialogs/price-sync-dialog'
@@ -77,6 +78,11 @@ export function ModelsDialogs() {
       {/* Models.dev Sync Dialog */}
       <ModelsDevSyncDialog
         open={open === 'model-dev-sync'}
+        onOpenChange={(v) => !v && setOpen(null)}
+      />
+
+      <ModelSquareOrderDialog
+        open={open === 'model-square-order'}
         onOpenChange={(v) => !v && setOpen(null)}
       />
 
