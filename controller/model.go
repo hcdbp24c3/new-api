@@ -195,6 +195,20 @@ func buildOpenAIModel(modelName string, ownerByModel map[string]string) dto.Open
 	return oaiModel
 }
 
+// applyModelCapabilities copies synced capability metadata onto a model list
+// entry, including the effort levels when known, in both the flat
+// reasoning_efforts shape and the models.dev reasoning_options shape.
+func applyModelCapabilities(entry *dto.OpenAIModels, caps model.ModelCapabilities) {
+	entry.ContextLength = caps.ContextLength
+	entry.MaxOutputTokens = caps.MaxOutputTokens
+	entry.Reasoning = lo.ToPtr(caps.Reasoning)
+	entry.ToolCall = lo.ToPtr(caps.ToolCall)
+	if len(caps.ReasoningEfforts) > 0 {
+		entry.ReasoningEfforts = caps.ReasoningEfforts
+		entry.ReasoningOptions = []dto.ReasoningOption{{Type: "effort", Values: caps.ReasoningEfforts}}
+	}
+}
+
 type modelListGroups struct {
 	userGroup   string
 	tokenGroup  string
@@ -305,10 +319,7 @@ func ListModels(c *gin.Context, modelType int) {
 		if capabilities, err := model.GetModelCapabilitiesByNames(capNames); err == nil {
 			for i, m := range userOpenAiModels {
 				if caps, ok := capabilities[m.Id]; ok {
-					userOpenAiModels[i].ContextLength = caps.ContextLength
-					userOpenAiModels[i].MaxOutputTokens = caps.MaxOutputTokens
-					userOpenAiModels[i].Reasoning = lo.ToPtr(caps.Reasoning)
-					userOpenAiModels[i].ToolCall = lo.ToPtr(caps.ToolCall)
+					applyModelCapabilities(&userOpenAiModels[i], caps)
 				}
 			}
 		}
@@ -371,10 +382,7 @@ func ChannelListModels(c *gin.Context) {
 	for i, m := range openAIModels {
 		enriched[i] = m
 		if caps, ok := capabilities[m.Id]; ok {
-			enriched[i].ContextLength = caps.ContextLength
-			enriched[i].MaxOutputTokens = caps.MaxOutputTokens
-			enriched[i].Reasoning = lo.ToPtr(caps.Reasoning)
-			enriched[i].ToolCall = lo.ToPtr(caps.ToolCall)
+			applyModelCapabilities(&enriched[i], caps)
 		}
 	}
 	c.JSON(200, gin.H{
@@ -412,10 +420,7 @@ func RetrieveModel(c *gin.Context, modelType int) {
 		// Enrich with capability data from database.
 		if capabilities, err := model.GetModelCapabilitiesByNames([]string{modelId}); err == nil {
 			if caps, ok := capabilities[modelId]; ok {
-				aiModel.ContextLength = caps.ContextLength
-				aiModel.MaxOutputTokens = caps.MaxOutputTokens
-				aiModel.Reasoning = lo.ToPtr(caps.Reasoning)
-				aiModel.ToolCall = lo.ToPtr(caps.ToolCall)
+				applyModelCapabilities(&aiModel, caps)
 			}
 		}
 		switch modelType {

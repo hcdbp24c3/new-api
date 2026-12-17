@@ -493,3 +493,97 @@ func TestEnrichModelsBindsPrefixedClientName(t *testing.T) {
 	assert.Zero(t, other.ConfiguredChannelCount)
 	assert.Equal(t, model.ModelSquareUnavailable, other.SquareState)
 }
+
+// oc2api advertises the full effort ladder for every reasoning model, while
+// models.dev names the levels the model really has (hy4-flash: none/high).
+// The sync must intersect the two instead of offering none..max, and the
+// stored levels must reach /v1/models clients.
+func TestReasoningEffortsIntersectProviderAndCatalog(t *testing.T) {
+	var items []map[string]any
+	require.NoError(t, common.Unmarshal([]byte(`[
+		{"id":"hy4-flash","context_length":1048576,"max_output":65536,"reasoning":true,"tool_call":true,
+		 "reasoning_efforts":["minimal","low","medium","high","xhigh","max"],
+		 "compat":{"supportsReasoningEffort":true,"supportedReasoningEfforts":["minimal","low","medium","high","xhigh","max"]},
+		 "metadata":{"context_window":1048576,"max_output":65536,"reasoning":true,"tool_call":true}},
+		{"id":"options-style","context_length":200000,
+		 "reasoning_options":[{"type":"effort","values":["none","high"]},{"type":"budget_tokens"}]},
+		{"id":"harbor-style","context_length":131072,
+		 "reasoning":{"efforts":["low","high"],"default_effort":"high","can_disable":true}}
+	]`), &items))
+
+	metadata := openAIRawChannelModelMetadata(items)
+	assert.Equal(t, []string{"minimal", "low", "medium", "high", "xhigh", "max"}, metadata["hy4-flash"].ReasoningEfforts)
+	assert.Equal(t, 1048576, metadata["hy4-flash"].ContextLength)
+	assert.Equal(t, 65536, metadata["hy4-flash"].MaxOutputTokens)
+	assert.Equal(t, []string{"none", "high"}, metadata["options-style"].ReasoningEfforts)
+	assert.Equal(t, []string{"none", "low", "high"}, metadata["harbor-style"].ReasoningEfforts)
+
+	catalog := modelDevModel{
+		Reasoning:        true,
+		ReasoningOptions: []modelDevReasoningOption{{Type: "effort", Values: []string{"none", "high"}}},
+		Limit:            modelDevLimit{Context: 1048576, Output: 65536},
+	}
+	capability := resolveModelCapability(metadata["hy4-flash"], catalog)
+	assert.Equal(t, []string{"none", "high"}, capability.ReasoningEfforts)
+
+	// Catalog alone (provider reported no levels) still resolves.
+	capability = resolveModelCapability(upstreamModelMetadata{}, catalog)
+	assert.Equal(t, []string{"none", "high"}, capability.ReasoningEfforts)
+
+	// Provider alone keeps its list; a narrower provider list wins over a
+	// wider catalog list.
+	capability = resolveModelCapability(
+		upstreamModelMetadata{ReasoningEfforts: []string{"none", "high"}},
+		modelDevModel{Reasoning: true, ReasoningOptions: []modelDevReasoningOption{{Type: "effort", Values: []string{"none", "low", "high"}}}},
+	)
+	assert.Equal(t, []string{"none", "high"}, capability.ReasoningEfforts)
+}
+
+func TestApplyCapabilitySyncItemStoresReasoningEfforts(t *testing.T) {
+	db := modelManagementDB(t, "sqlite", "")
+	catalog := &modelDevCatalog{Providers: map[string]modelDevProvider{
+		"tencent-tokenhub": {Id: "tencent-tokenhub", Name: "Tencent TokenHub", Models: map[string]modelDevModel{
+			"hy4-flash": {Id: "hy4-flash", Reasoning: true, ToolCall: true,
+				ReasoningOptions: []modelDevReasoningOption{{Type: "effort", Values: []string{"none", "high"}}},
+				Limit:            modelDevLimit{Context: 1048576, Output: 65536}},
+		}},
+	}}
+	items := planCapabilitySync(capabilitySyncState{
+		Index:    buildModelDevIndex(catalog),
+		Channels: []model.Channel{{Id: 1, Status: common.ChannelStatusEnabled, Models: "hy4-flash"}},
+		Upstream: map[string]upstreamModelMetadata{"hy4-flash": {
+			ContextLength:    1048576,
+			Reasoning:        lo.ToPtr(true),
+			ReasoningEfforts: []string{"minimal", "low", "medium", "high", "xhigh", "max"},
+		}},
+	})
+	require.Len(t, items, 1)
+	changed, err := applyCapabilitySyncItem(items[0])
+	require.NoError(t, err)
+	assert.True(t, changed)
+
+	var stored model.Model
+	require.NoError(t, db.Where("model_name = ?", "hy4-flash").First(&stored).Error)
+	assert.Equal(t, `["none","high"]`, stored.ReasoningEfforts)
+
+	capabilities, err := model.GetModelCapabilitiesByNames([]string{"hy4-flash"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"none", "high"}, capabilities["hy4-flash"].ReasoningEfforts)
+}
+
+// A channel base URL copied from client instructions carries /v1; the
+// model-list fetch must not turn it into /v1/v1/models.
+func TestResolveFetchModelsRequestNormalizesBaseURL(t *testing.T) {
+	for base, want := range map[string]string{
+		"https://oc2api.example.com":           "https://oc2api.example.com/v1/models",
+		"https://oc2api.example.com/":          "https://oc2api.example.com/v1/models",
+		"https://oc2api.example.com/v1":        "https://oc2api.example.com/v1/models",
+		"https://oc2api.example.com/v1/":       "https://oc2api.example.com/v1/models",
+		"https://oc2api.example.com/v1/models": "https://oc2api.example.com/v1/models",
+	} {
+		channel := &model.Channel{Type: 1, Key: "k"}
+		url, _, _, err := resolveFetchModelsRequest(channel, base)
+		require.NoError(t, err, base)
+		assert.Equal(t, want, url, base)
+	}
+}
