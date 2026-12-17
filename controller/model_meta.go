@@ -105,7 +105,9 @@ func GetModelMeta(c *gin.Context) {
 
 // CreateModelMeta 新建模型
 func CreateModelMeta(c *gin.Context) {
-	var m model.Model
+	// Metadata sync is on by default; an explicit sync_official in the
+	// request body still wins.
+	m := model.Model{SyncOfficial: 1}
 	if err := c.ShouldBindJSON(&m); err != nil {
 		common.ApiError(c, err)
 		return

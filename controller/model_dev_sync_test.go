@@ -587,3 +587,41 @@ func TestResolveFetchModelsRequestNormalizesBaseURL(t *testing.T) {
 		assert.Equal(t, want, url, base)
 	}
 }
+
+func TestCapabilityDiffOnlyFillsGaps(t *testing.T) {
+	local := &model.Model{
+		ModelName:       "deepseek-v4-flash",
+		ContextLength:   1048576,
+		MaxOutputTokens: 384000,
+		Reasoning:       true,
+		ToolCall:        true,
+		PricingInput:    0.14,
+		PricingOutput:   0.28,
+		PricingCache:    0.0028,
+	}
+	capability := modelCapabilitySource{
+		ContextLength:    1000000,
+		MaxOutputTokens:  393216,
+		Reasoning:        true,
+		ReasoningKnown:   true,
+		ReasoningEfforts: []string{"low", "high", "max"},
+		ToolCall:         true,
+		ToolCallKnown:    true,
+	}
+	pricing := &modelDevModel{}
+	pricing.Cost.Input = 0.15
+	pricing.Cost.Output = 0.6
+	pricing.Cost.CacheRead = 0.003
+
+	fields := capabilityDiff(local, capability, pricing)
+	if assert.Len(t, fields, 1) {
+		assert.Equal(t, "reasoning_efforts", fields[0].Field)
+		assert.Equal(t, `["low","high","max"]`, fields[0].Upstream)
+	}
+
+	// A record with stored efforts keeps them, and sync never unsets flags.
+	local.ReasoningEfforts = `["high","max"]`
+	capability.Reasoning = false
+	capability.ToolCall = false
+	assert.Empty(t, capabilityDiff(local, capability, pricing))
+}
