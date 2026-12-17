@@ -117,6 +117,7 @@
     "{{start}}–{{end}}": "{{start}}–{{end}}",
     "{{success}} succeeded, {{failed}} failed": "{{success}} succeeded, {{failed}} failed",
     "{{count}} failed key(s) disabled": "{{count}} failed key(s) disabled",
+    "{{count}} key(s) re-enabled": "{{count}} key(s) re-enabled",
     "Failed keys were kept: auto-disable is off for this channel": "Failed keys were kept: auto-disable is off for this channel",
     "{{synced}}/{{total}} nodes updated": "{{synced}}/{{total}} nodes updated",
     "{{target}} test failed": "{{target}} test failed",

@@ -117,6 +117,7 @@
     "{{start}}–{{end}}": "{{start}}–{{end}}",
     "{{success}} succeeded, {{failed}} failed": "{{success}} réussi(s), {{failed}} échoué(s)",
     "{{count}} failed key(s) disabled": "{{count}} clé(s) en échec désactivée(s)",
+    "{{count}} key(s) re-enabled": "{{count}} clé(s) réactivée(s)",
     "Failed keys were kept: auto-disable is off for this channel": "Clés en échec conservées : la désactivation automatique est désactivée pour ce canal",
     "{{synced}}/{{total}} nodes updated": "{{synced}}/{{total}} nœuds mis à jour",
     "{{target}} test failed": "Échec du test de {{target}}",

@@ -213,6 +213,11 @@ export function MultiKeyManageDialog({
             })}`
           : ''
       const outcome: string[] = []
+      if (response.enabled && response.enabled > 0) {
+        outcome.push(
+          t('{{count}} key(s) re-enabled', { count: response.enabled })
+        )
+      }
       if (response.disabled && response.disabled > 0) {
         outcome.push(
           t('{{count}} failed key(s) disabled', { count: response.disabled })
@@ -267,7 +272,16 @@ export function MultiKeyManageDialog({
     try {
       const response = await testChannelKey(currentRow.id, keyIndex)
       if (response.success) {
-        toast.success(t('Key test completed'))
+        toast.success(
+          t('Key test completed'),
+          response.enabled && response.enabled > 0
+            ? {
+                description: t('{{count}} key(s) re-enabled', {
+                  count: response.enabled,
+                }),
+              }
+            : undefined
+        )
       } else {
         // Build detailed error message
         let errorMsg = response.message || t('Test failed')

@@ -117,6 +117,7 @@
     "{{start}}–{{end}}": "{{start}}至{{end}}",
     "{{success}} succeeded, {{failed}} failed": "{{success}} 个成功，{{failed}} 个失败",
     "{{count}} failed key(s) disabled": "已禁用 {{count}} 个失败的密钥",
+    "{{count}} key(s) re-enabled": "已重新启用 {{count}} 个密钥",
     "Failed keys were kept: auto-disable is off for this channel": "失败的密钥未被禁用：该渠道已关闭自动禁用",
     "{{synced}}/{{total}} nodes updated": "{{synced}}/{{total}} 个节点已更新",
     "{{target}} test failed": "{{target}} 测试失败",

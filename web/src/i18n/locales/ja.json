@@ -117,6 +117,7 @@
     "{{start}}–{{end}}": "{{start}}～{{end}}",
     "{{success}} succeeded, {{failed}} failed": "{{success}} 件成功、{{failed}} 件失敗",
     "{{count}} failed key(s) disabled": "失敗したキー {{count}} 件を無効化しました",
+    "{{count}} key(s) re-enabled": "キー {{count}} 件を再有効化しました",
     "Failed keys were kept: auto-disable is off for this channel": "失敗したキーはそのままです: このチャネルは自動無効化がオフです",
     "{{synced}}/{{total}} nodes updated": "{{synced}}/{{total}} ノードが更新済み",
     "{{target}} test failed": "{{target}} のテストに失敗しました",

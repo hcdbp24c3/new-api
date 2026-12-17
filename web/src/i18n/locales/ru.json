@@ -117,6 +117,7 @@
     "{{start}}–{{end}}": "{{start}}–{{end}}",
     "{{success}} succeeded, {{failed}} failed": "{{success}} успешно, {{failed}} с ошибкой",
     "{{count}} failed key(s) disabled": "Отключено ключей с ошибкой: {{count}}",
+    "{{count}} key(s) re-enabled": "Снова включено ключей: {{count}}",
     "Failed keys were kept: auto-disable is off for this channel": "Ключи с ошибкой оставлены: автоотключение для этого канала выключено",
     "{{synced}}/{{total}} nodes updated": "Обновлено узлов: {{synced}}/{{total}}",
     "{{target}} test failed": "Тест {{target}} не выполнен",

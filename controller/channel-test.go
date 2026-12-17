@@ -1041,21 +1041,20 @@ func TestChannel(c *gin.Context) {
 		consumedTime := float64(milliseconds) / 1000.0
 
 		// Mirror the per-key disable/enable logic used by the all-keys flow.
+		// A test started by hand does not apply the response-time threshold:
+		// a key that answers, however slowly, has proven it works again, so
+		// it is re-enabled instead of being failed for latency. The threshold
+		// still applies to the scheduled health check.
 		newAPIError := result.newAPIError
 		shouldBanKey := newAPIError != nil && service.ShouldDisableChannel(newAPIError)
-		if common.AutomaticDisableChannelEnabled && !shouldBanKey {
-			if result.responseTime > disableThreshold {
-				err := fmt.Errorf("响应时间 %.2fs 超过阈值 %.2fs", float64(result.responseTime)/1000.0, float64(disableThreshold)/1000.0)
-				newAPIError = types.NewOpenAIError(err, types.ErrorCodeChannelResponseTimeExceeded, http.StatusRequestTimeout)
-				shouldBanKey = true
-			}
-		}
 
 		if result.localErr == nil && newAPIError == nil {
 			// Key is healthy; re-enable it if it was previously disabled.
+			enabled := 0
 			if statusList := channel.ChannelInfo.MultiKeyStatusList; statusList != nil {
 				if status, ok := statusList[testKeyIndex]; ok && status != common.ChannelStatusEnabled {
 					service.EnableChannel(channel.Id, keys[testKeyIndex], channel.Name)
+					enabled = 1
 				}
 			}
 			if endpointType == "" {
@@ -1066,6 +1065,7 @@ func TestChannel(c *gin.Context) {
 				"success": true,
 				"message": "",
 				"time":    consumedTime,
+				"enabled": enabled,
 			})
 			return
 		}
@@ -1137,6 +1137,13 @@ func TestChannel(c *gin.Context) {
 		"success": true,
 		"message": "",
 		"time":    consumedTime,
+	}
+	// A manual test that succeeds brings an auto-disabled single-key channel
+	// back, whatever the automatic-enable switch says; a channel the operator
+	// disabled by hand stays off.
+	if !channel.ChannelInfo.IsMultiKey && channel.Status == common.ChannelStatusAutoDisabled {
+		service.EnableChannel(channel.Id, "", channel.Name)
+		respSuccess["enabled"] = 1
 	}
 	other := channel.GetOtherSettings()
 	if other.DetectedApiType != "" {
@@ -1361,8 +1368,9 @@ func testChannelAllKeysForHealthCheck(ctx context.Context, channel *model.Channe
 			shouldBanKey = service.ShouldDisableChannel(res.result.newAPIError)
 		}
 
-		// Check response time threshold for this key
-		if common.AutomaticDisableChannelEnabled && !shouldBanKey {
+		// Check response time threshold for this key. A manual test skips it:
+		// a key that answers, however slowly, is re-enabled, not failed.
+		if !manual && common.AutomaticDisableChannelEnabled && !shouldBanKey {
 			if res.result.responseTime > disableThreshold {
 				err := fmt.Errorf("响应时间 %.2fs 超过阈值 %.2fs", float64(res.result.responseTime)/1000.0, float64(disableThreshold)/1000.0)
 				newAPIError = types.NewOpenAIError(err, types.ErrorCodeChannelResponseTimeExceeded, http.StatusRequestTimeout)
@@ -1463,8 +1471,9 @@ func testChannelAllKeysSequential(ctx context.Context, channel *model.Channel, k
 			shouldBanKey = service.ShouldDisableChannel(result.newAPIError)
 		}
 
-		// Check response time threshold for this key
-		if common.AutomaticDisableChannelEnabled && !shouldBanKey {
+		// Check response time threshold for this key. A manual test skips it:
+		// a key that answers, however slowly, is re-enabled, not failed.
+		if !manual && common.AutomaticDisableChannelEnabled && !shouldBanKey {
 			if result.responseTime > disableThreshold {
 				err := fmt.Errorf("响应时间 %.2fs 超过阈值 %.2fs", float64(result.responseTime)/1000.0, float64(disableThreshold)/1000.0)
 				newAPIError = types.NewOpenAIError(err, types.ErrorCodeChannelResponseTimeExceeded, http.StatusRequestTimeout)

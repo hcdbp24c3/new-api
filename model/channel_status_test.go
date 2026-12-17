@@ -162,6 +162,19 @@ func TestUpdateChannelStatusPersistsMultiKeyState(t *testing.T) {
 	assert.Equal(t, "provider rejected key", stored.ChannelInfo.MultiKeyDisabledReason[0])
 	assert.NotZero(t, stored.ChannelInfo.MultiKeyDisabledTime[0])
 	assert.Equal(t, 1, stored.ChannelInfo.MultiKeyPollingIndex)
+
+	// Re-enabling that key while the channel itself stays enabled (the other
+	// key never went down) must still persist: the channel-level status
+	// already equals the target, but the per-key state changes.
+	changed = UpdateChannelStatus(channel.Id, "key-a", common.ChannelStatusEnabled, "")
+	require.True(t, changed)
+
+	require.NoError(t, DB.First(&stored, channel.Id).Error)
+	assert.Equal(t, common.ChannelStatusEnabled, stored.Status)
+	assert.NotContains(t, stored.ChannelInfo.MultiKeyStatusList, 0)
+	assert.NotContains(t, stored.ChannelInfo.MultiKeyDisabledReason, 0)
+	assert.NotContains(t, stored.ChannelInfo.MultiKeyDisabledTime, 0)
+	assert.Equal(t, 1, stored.ChannelInfo.MultiKeyPollingIndex)
 }
 
 // writeAfterNextChannelRead stands for another node: right after the next
