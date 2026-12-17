@@ -83,9 +83,16 @@ export function useChannelMutateForm(props: UseChannelMutateFormParams) {
             delete payload[field]
           }
         }
+        const convertMode =
+          canEditSensitive &&
+          data.key_convert_mode &&
+          data.key_convert_mode !== 'keep'
+            ? data.key_convert_mode
+            : undefined
         const payloadWithKeyMode =
           canEditSensitive &&
           props.isMultiKeyChannel &&
+          !convertMode &&
           data.key?.trim() &&
           data.key_mode
             ? {
@@ -96,7 +103,9 @@ export function useChannelMutateForm(props: UseChannelMutateFormParams) {
 
         const response = await updateChannel(props.currentRow.id, {
           ...payloadWithKeyMode,
-          ...(canEditSensitive && props.isMultiKeyChannel
+          ...(convertMode ? { key_convert_mode: convertMode } : {}),
+          ...(canEditSensitive &&
+          (props.isMultiKeyChannel || convertMode === 'to_multi')
             ? { multi_key_mode: data.multi_key_type }
             : {}),
         })

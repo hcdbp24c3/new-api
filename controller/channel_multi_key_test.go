@@ -128,3 +128,83 @@ func TestMultiKeyEnableRestoresOnlyExhaustedChannels(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdateChannelKeyModeConversion(t *testing.T) {
+	db := setupModelListControllerTestDB(t)
+	require.NoError(t, db.AutoMigrate(&model.AuditLog{}, &model.Log{}))
+	previousCache := common.MemoryCacheEnabled
+	common.MemoryCacheEnabled = false
+	t.Cleanup(func() { common.MemoryCacheEnabled = previousCache })
+
+	update := func(payload map[string]any) (bool, string) {
+		body, err := common.Marshal(payload)
+		require.NoError(t, err)
+		recorder := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(recorder)
+		c.Set("id", 1)
+		c.Set("role", common.RoleRootUser)
+		c.Request = httptest.NewRequest(http.MethodPut, "/api/channel/", bytes.NewReader(body))
+		c.Request.Header.Set("Content-Type", "application/json")
+		UpdateChannel(c)
+		var result struct {
+			Success bool   `json:"success"`
+			Message string `json:"message"`
+		}
+		require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &result), recorder.Body.String())
+		return result.Success, result.Message
+	}
+	base := func(channel *model.Channel) map[string]any {
+		return map[string]any{
+			"id": channel.Id, "type": channel.Type, "name": channel.Name,
+			"models": channel.Models, "group": channel.Group,
+		}
+	}
+
+	// Single -> multi splits the submitted key lines and starts with a fresh
+	// per-key status list.
+	single := &model.Channel{Type: 1, Name: "convert-single", Key: "key-a", Status: common.ChannelStatusAutoDisabled, Models: "test-model", Group: "default"}
+	require.NoError(t, db.Create(single).Error)
+	payload := base(single)
+	payload["key"] = "key-a\nkey-b\n\nkey-c"
+	payload["key_convert_mode"] = "to_multi"
+	payload["multi_key_mode"] = "polling"
+	success, message := update(payload)
+	require.True(t, success, message)
+	stored, err := model.GetChannelById(single.Id, true)
+	require.NoError(t, err)
+	assert.True(t, stored.ChannelInfo.IsMultiKey)
+	assert.Equal(t, 3, stored.ChannelInfo.MultiKeySize)
+	assert.Equal(t, "key-a\nkey-b\nkey-c", stored.Key)
+	assert.Empty(t, stored.ChannelInfo.MultiKeyStatusList)
+	assert.Equal(t, common.ChannelStatusEnabled, stored.Status, "fresh keys bring an auto-disabled channel back")
+
+	// Multi -> single refuses anything but exactly one submitted key.
+	payload = base(stored)
+	payload["key"] = "key-a\nkey-b"
+	payload["key_convert_mode"] = "to_single"
+	success, _ = update(payload)
+	assert.False(t, success)
+	stored, err = model.GetChannelById(single.Id, true)
+	require.NoError(t, err)
+	assert.True(t, stored.ChannelInfo.IsMultiKey, "a refused conversion changes nothing")
+
+	// Multi -> single with one key clears the multi-key state.
+	payload = base(stored)
+	payload["key"] = "key-b"
+	payload["key_convert_mode"] = "to_single"
+	success, message = update(payload)
+	require.True(t, success, message)
+	stored, err = model.GetChannelById(single.Id, true)
+	require.NoError(t, err)
+	assert.False(t, stored.ChannelInfo.IsMultiKey)
+	assert.Zero(t, stored.ChannelInfo.MultiKeySize)
+	assert.Equal(t, "key-b", stored.Key)
+	assert.Empty(t, stored.ChannelInfo.MultiKeyStatusList)
+
+	// Converting in the wrong direction is refused.
+	payload = base(stored)
+	payload["key"] = "key-b"
+	payload["key_convert_mode"] = "to_single"
+	success, _ = update(payload)
+	assert.False(t, success)
+}
