@@ -52,13 +52,19 @@ type Model struct {
 	QuotaTypes    []int          `json:"quota_types,omitempty" gorm:"-"`
 	NameRule      int            `json:"name_rule" gorm:"default:0"`
 
-	ContextLength   int     `json:"context_length,omitempty" gorm:"default:0"`
-	MaxOutputTokens int     `json:"max_output_tokens,omitempty" gorm:"default:0"`
-	Reasoning       bool    `json:"reasoning" gorm:"default:false"`
-	ToolCall        bool    `json:"tool_call" gorm:"default:false"`
-	PricingInput    float64 `json:"pricing_input,omitempty" gorm:"default:0"`
-	PricingOutput   float64 `json:"pricing_output,omitempty" gorm:"default:0"`
-	PricingCache    float64 `json:"pricing_cache,omitempty" gorm:"default:0"`
+	ContextLength   int  `json:"context_length,omitempty" gorm:"default:0"`
+	MaxOutputTokens int  `json:"max_output_tokens,omitempty" gorm:"default:0"`
+	Reasoning       bool `json:"reasoning" gorm:"default:false"`
+	// ReasoningEfforts is a JSON array of the effort levels the model
+	// actually accepts (for example ["none","high"]), as resolved by the
+	// metadata sync from the provider API and models.dev. Empty means the
+	// levels are unknown; clients must not invent a full ladder from the
+	// Reasoning flag alone when this is set.
+	ReasoningEfforts string  `json:"reasoning_efforts,omitempty" gorm:"type:text"`
+	ToolCall         bool    `json:"tool_call" gorm:"default:false"`
+	PricingInput     float64 `json:"pricing_input,omitempty" gorm:"default:0"`
+	PricingOutput    float64 `json:"pricing_output,omitempty" gorm:"default:0"`
+	PricingCache     float64 `json:"pricing_cache,omitempty" gorm:"default:0"`
 
 	MatchedModels []string `json:"matched_models,omitempty" gorm:"-"`
 	MatchedCount  int      `json:"matched_count,omitempty" gorm:"-"`
@@ -596,13 +602,28 @@ func parseModelStatusFilter(status string) (value int, ok bool) {
 	}
 }
 
+// ParseReasoningEfforts decodes the stored JSON effort list. An empty or
+// malformed value means the levels are unknown.
+func ParseReasoningEfforts(stored string) []string {
+	stored = strings.TrimSpace(stored)
+	if stored == "" {
+		return nil
+	}
+	var efforts []string
+	if err := common.UnmarshalJsonStr(stored, &efforts); err != nil {
+		return nil
+	}
+	return efforts
+}
+
 // ModelCapabilities holds the subset of model metadata used for channel
 // drawer badges. The map key is the exact model_name.
 type ModelCapabilities struct {
-	ContextLength   int  `json:"context_length"`
-	MaxOutputTokens int  `json:"max_output_tokens"`
-	Reasoning       bool `json:"reasoning"`
-	ToolCall        bool `json:"tool_call"`
+	ContextLength    int      `json:"context_length"`
+	MaxOutputTokens  int      `json:"max_output_tokens"`
+	Reasoning        bool     `json:"reasoning"`
+	ReasoningEfforts []string `json:"reasoning_efforts,omitempty"`
+	ToolCall         bool     `json:"tool_call"`
 }
 
 // GetModelCapabilitiesByNames returns capability metadata for models matching
@@ -646,7 +667,7 @@ func GetModelCapabilitiesByNames(names []string) (map[string]ModelCapabilities, 
 	}
 
 	var models []Model
-	if err := DB.Select("model_name", "context_length", "max_output_tokens", "reasoning", "tool_call").
+	if err := DB.Select("model_name", "context_length", "max_output_tokens", "reasoning", "reasoning_efforts", "tool_call").
 		Where("model_name IN ?", queryNames).Find(&models).Error; err != nil {
 		return nil, err
 	}
@@ -670,10 +691,11 @@ func GetModelCapabilitiesByNames(names []string) (map[string]ModelCapabilities, 
 	exact := make(map[string]struct{}, len(models))
 	for i := range models {
 		caps := ModelCapabilities{
-			ContextLength:   models[i].ContextLength,
-			MaxOutputTokens: models[i].MaxOutputTokens,
-			Reasoning:       models[i].Reasoning,
-			ToolCall:        models[i].ToolCall,
+			ContextLength:    models[i].ContextLength,
+			MaxOutputTokens:  models[i].MaxOutputTokens,
+			Reasoning:        models[i].Reasoning,
+			ReasoningEfforts: ParseReasoningEfforts(models[i].ReasoningEfforts),
+			ToolCall:         models[i].ToolCall,
 		}
 		originals, ok := bareToOriginals[models[i].ModelName]
 		if !ok {

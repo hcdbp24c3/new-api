@@ -16,6 +16,18 @@ type OpenAIModels struct {
 	// "does not reason" apart from "capability not synced yet".
 	Reasoning *bool `json:"reasoning,omitempty"`
 	ToolCall  *bool `json:"tool_call,omitempty"`
+	// The effort levels the model actually accepts, when known. Clients
+	// that only see Reasoning=true otherwise invent the full ladder
+	// (none..max) for models that support, say, only none and high.
+	// ReasoningOptions carries the same list in the models.dev shape.
+	ReasoningEfforts []string          `json:"reasoning_efforts,omitempty"`
+	ReasoningOptions []ReasoningOption `json:"reasoning_options,omitempty"`
+}
+
+// ReasoningOption is one entry of the models.dev reasoning_options list.
+type ReasoningOption struct {
+	Type   string   `json:"type"`
+	Values []string `json:"values,omitempty"`
 }
 
 type AnthropicModel struct {

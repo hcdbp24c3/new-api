@@ -521,7 +521,19 @@ func resolveFetchModelsRequest(channel *model.Channel, baseURL string) (string, 
 			url = fmt.Sprintf("%s/v1/models", baseURL)
 		}
 	default:
-		url = fmt.Sprintf("%s/v1/models", baseURL)
+		// Gateways are often configured with the OpenAI base URL including
+		// the /v1 segment (that is what clients are told to use); appending
+		// /v1/models blindly would fetch /v1/v1/models and lose the
+		// provider's metadata entirely.
+		cleanBase := strings.TrimRight(baseURL, "/")
+		switch {
+		case strings.HasSuffix(cleanBase, "/models"):
+			url = cleanBase
+		case strings.HasSuffix(cleanBase, "/v1"):
+			url = cleanBase + "/models"
+		default:
+			url = cleanBase + "/v1/models"
+		}
 	}
 
 	key, _, apiErr := channel.GetNextEnabledKey()
@@ -538,6 +550,16 @@ func resolveFetchModelsRequest(channel *model.Channel, baseURL string) (string, 
 }
 
 func fetchAdvancedCustomUpstreamModelIDs(channel *model.Channel, baseURL string) ([]string, error) {
+	body, err := fetchAdvancedCustomUpstreamModelBody(channel, baseURL)
+	if err != nil {
+		return nil, err
+	}
+	return parseOpenAIModelIDs(body)
+}
+
+// fetchAdvancedCustomUpstreamModelBody returns the raw model-list body of an
+// Advanced Custom channel, for callers that also read per-model metadata.
+func fetchAdvancedCustomUpstreamModelBody(channel *model.Channel, baseURL string) ([]byte, error) {
 	key, _, apiErr := channel.GetNextEnabledKey()
 	if apiErr != nil {
 		return nil, fmt.Errorf("failed to get channel key: %w", apiErr)
@@ -569,7 +591,7 @@ func fetchAdvancedCustomUpstreamModelIDs(channel *model.Channel, baseURL string)
 	if err != nil {
 		return nil, sanitizeFetchModelsError(err, key)
 	}
-	return parseOpenAIModelIDs(body)
+	return body, nil
 }
 
 // fetchProviderPluginUpstreamModelIDs lists the models of a channel through

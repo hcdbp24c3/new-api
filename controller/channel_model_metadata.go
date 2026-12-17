@@ -25,6 +25,15 @@ type upstreamModelMetadata struct {
 	MaxOutputTokens int
 	ToolCall        *bool
 	Reasoning       *bool
+	// ReasoningEfforts is the effort list the provider reported, normalized
+	// to the canonical ladder. Nil means the provider did not report levels;
+	// a non-nil empty list means it reported that the model has none.
+	ReasoningEfforts []string
+}
+
+func (m upstreamModelMetadata) isEmpty() bool {
+	return m.Description == "" && m.ContextLength == 0 && m.MaxOutputTokens == 0 &&
+		m.ToolCall == nil && m.Reasoning == nil && m.ReasoningEfforts == nil
 }
 
 // fetchChannelUpstreamModelMetadata reads per-model metadata from the
@@ -49,6 +58,20 @@ func fetchChannelUpstreamModelMetadata(channel *model.Channel) (map[string]upstr
 
 	if channel.Type == constant.ChannelTypeGemini {
 		return fetchGeminiChannelModelMetadata(channel, baseURL)
+	}
+
+	if constant.IsAdvancedCustomChannel(channel.Type) {
+		body, err := fetchAdvancedCustomUpstreamModelBody(channel, baseURL)
+		if err != nil {
+			return nil, err
+		}
+		var rawResult struct {
+			Data []map[string]any `json:"data"`
+		}
+		if err := common.Unmarshal(body, &rawResult); err != nil {
+			return nil, err
+		}
+		return openAIRawChannelModelMetadata(rawResult.Data), nil
 	}
 
 	url, key, headers, err := resolveFetchModelsRequest(channel, baseURL)
@@ -121,6 +144,20 @@ func openAIRawChannelModelMetadata(items []map[string]any) map[string]upstreamMo
 					[]string{"reasoning", "thinking"},
 					[]string{"reasoning", "reasoning_effort", "include_reasoning"})
 			}
+			if entry.ReasoningEfforts == nil {
+				entry.ReasoningEfforts = upstreamReasoningEfforts(source)
+			}
+		}
+		if entry.ReasoningEfforts == nil {
+			if compat, ok := item["compat"].(map[string]any); ok {
+				entry.ReasoningEfforts = upstreamReasoningEfforts(compat)
+			}
+		}
+		if entry.ReasoningEfforts != nil {
+			// A reported level list is authoritative for the flag too: an
+			// empty list means no reasoning, a non-empty one means reasoning
+			// even when the gateway omitted the boolean.
+			entry.Reasoning = lo.ToPtr(slices.ContainsFunc(entry.ReasoningEfforts, func(effort string) bool { return effort != "none" }))
 		}
 		if entry.ContextLength == 0 {
 			entry.ContextLength = max(positiveMetadataInt(topProvider, "context_length"), positiveMetadataInt(limit, "context"))
@@ -139,7 +176,7 @@ func openAIRawChannelModelMetadata(items []map[string]any) map[string]upstreamMo
 				entry.Reasoning = nil
 			}
 		}
-		if entry == (upstreamModelMetadata{}) {
+		if entry.isEmpty() {
 			continue
 		}
 		metadata[id] = entry
@@ -195,6 +232,96 @@ func upstreamCapabilityFlag(source map[string]any, boolKeys, capabilityNames, pa
 	return nil
 }
 
+// reasoningEffortLadder is the canonical effort order, weakest first. Levels
+// outside it ("auto", "default", vendor-specific names) are gateway controls,
+// not levels a client can pick, so normalization drops them.
+var reasoningEffortLadder = []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}
+
+// normalizeReasoningEfforts canonicalizes a reported effort list: lowercase,
+// deduplicated, ladder order, unknown names dropped. A nil input stays nil
+// (unknown); a reported empty list stays empty (known: no levels).
+func normalizeReasoningEfforts(values []string) []string {
+	if values == nil {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(values))
+	for _, value := range values {
+		seen[strings.ToLower(strings.TrimSpace(value))] = struct{}{}
+	}
+	efforts := make([]string, 0, len(seen))
+	for _, level := range reasoningEffortLadder {
+		if _, ok := seen[level]; ok {
+			efforts = append(efforts, level)
+		}
+	}
+	return efforts
+}
+
+// effortNames reads effort names from a JSON list of strings or of objects
+// carrying the name under id/value/name.
+func effortNames(raw any) ([]string, bool) {
+	list, ok := raw.([]any)
+	if !ok {
+		return nil, false
+	}
+	names := make([]string, 0, len(list))
+	for _, item := range list {
+		switch typed := item.(type) {
+		case string:
+			names = append(names, typed)
+		case map[string]any:
+			if name, ok := metadataString(typed, "id", "value", "name"); ok {
+				names = append(names, name)
+			}
+		}
+	}
+	return names, true
+}
+
+// upstreamReasoningEfforts reads the effort levels a gateway reported for one
+// model, in the shapes gateways use: a flat reasoning_efforts list (oc2api),
+// the models.dev reasoning_options list, Token Harbor's reasoning object
+// (efforts plus can_disable), and capability/compat maps. Nil means the
+// gateway reported no levels.
+func upstreamReasoningEfforts(source map[string]any) []string {
+	if source == nil {
+		return nil
+	}
+	for _, key := range []string{"reasoning_efforts", "supported_reasoning_efforts", "supportedReasoningEfforts", "reasoning_levels", "effort_levels"} {
+		if names, ok := effortNames(source[key]); ok {
+			return normalizeReasoningEfforts(names)
+		}
+	}
+	if options, ok := source["reasoning_options"].([]any); ok {
+		for _, option := range options {
+			detail, ok := option.(map[string]any)
+			if !ok || detail["type"] != "effort" {
+				continue
+			}
+			if names, ok := effortNames(detail["values"]); ok {
+				return normalizeReasoningEfforts(names)
+			}
+		}
+	}
+	if detail, ok := source["reasoning"].(map[string]any); ok {
+		for _, key := range []string{"efforts", "supported_efforts", "levels", "values"} {
+			names, ok := effortNames(detail[key])
+			if !ok {
+				continue
+			}
+			efforts := normalizeReasoningEfforts(names)
+			if canDisable, ok := detail["can_disable"].(bool); ok && canDisable && !slices.Contains(efforts, "none") {
+				efforts = append([]string{"none"}, efforts...)
+			}
+			return efforts
+		}
+	}
+	if capabilities, ok := source["capabilities"].(map[string]any); ok {
+		return upstreamReasoningEfforts(capabilities)
+	}
+	return nil
+}
+
 // fetchGeminiChannelModelMetadata reads Gemini's model list, which reports
 // token limits and a description next to each model name.
 func fetchGeminiChannelModelMetadata(channel *model.Channel, baseURL string) (map[string]upstreamModelMetadata, error) {
@@ -224,7 +351,7 @@ func fetchGeminiChannelModelMetadata(channel *model.Channel, baseURL string) (ma
 		if description, ok := item.Description.(string); ok {
 			entry.Description = strings.TrimSpace(description)
 		}
-		if entry == (upstreamModelMetadata{}) {
+		if entry.isEmpty() {
 			continue
 		}
 		metadata[name] = entry

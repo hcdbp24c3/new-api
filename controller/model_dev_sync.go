@@ -41,12 +41,32 @@ type modelDevProvider struct {
 }
 
 type modelDevModel struct {
-	Id        string        `json:"id"`
-	Name      string        `json:"name"`
-	Reasoning bool          `json:"reasoning"`
-	ToolCall  bool          `json:"tool_call"`
-	Limit     modelDevLimit `json:"limit"`
-	Cost      modelDevCost  `json:"cost"`
+	Id               string                    `json:"id"`
+	Name             string                    `json:"name"`
+	Reasoning        bool                      `json:"reasoning"`
+	ReasoningOptions []modelDevReasoningOption `json:"reasoning_options"`
+	ToolCall         bool                      `json:"tool_call"`
+	Limit            modelDevLimit             `json:"limit"`
+	Cost             modelDevCost              `json:"cost"`
+}
+
+// modelDevReasoningOption is one models.dev reasoning_options entry. Only
+// type "effort" carries pickable levels; "toggle" and "budget_tokens" do not
+// name levels, so they leave the effort list unknown.
+type modelDevReasoningOption struct {
+	Type   string   `json:"type"`
+	Values []string `json:"values"`
+}
+
+// reasoningEfforts returns the catalog's effort levels for the model, or nil
+// when the catalog does not name any.
+func (m modelDevModel) reasoningEfforts() []string {
+	for _, option := range m.ReasoningOptions {
+		if option.Type == "effort" && option.Values != nil {
+			return normalizeReasoningEfforts(option.Values)
+		}
+	}
+	return nil
 }
 
 type modelDevLimit struct {
@@ -438,8 +458,10 @@ type modelCapabilitySource struct {
 	MaxOutputTokens int
 	Reasoning       bool
 	ReasoningKnown  bool
-	ToolCall        bool
-	ToolCallKnown   bool
+	// ReasoningEfforts is the resolved effort list; nil means unknown.
+	ReasoningEfforts []string
+	ToolCall         bool
+	ToolCallKnown    bool
 }
 
 // resolveModelCapability prefers the provider's metadata and falls back to
@@ -456,12 +478,13 @@ func mergeModelCapability(provider upstreamModelMetadata, dev *modelDevModel) mo
 	source := modelCapabilitySource{}
 	if dev != nil {
 		source = modelCapabilitySource{
-			ContextLength:   dev.Limit.Context,
-			MaxOutputTokens: dev.Limit.Output,
-			Reasoning:       dev.Reasoning,
-			ReasoningKnown:  true,
-			ToolCall:        dev.ToolCall,
-			ToolCallKnown:   true,
+			ContextLength:    dev.Limit.Context,
+			MaxOutputTokens:  dev.Limit.Output,
+			Reasoning:        dev.Reasoning,
+			ReasoningKnown:   true,
+			ReasoningEfforts: dev.reasoningEfforts(),
+			ToolCall:         dev.ToolCall,
+			ToolCallKnown:    true,
 		}
 	}
 	if provider.ContextLength > 0 {
@@ -476,7 +499,40 @@ func mergeModelCapability(provider upstreamModelMetadata, dev *modelDevModel) mo
 	if provider.Reasoning != nil {
 		source.Reasoning, source.ReasoningKnown = *provider.Reasoning, true
 	}
+	if provider.ReasoningEfforts != nil {
+		source.ReasoningEfforts = intersectReasoningEfforts(provider.ReasoningEfforts, source.ReasoningEfforts)
+	}
 	return source
+}
+
+// intersectReasoningEfforts resolves the effort list when both the provider
+// and the catalog name levels. A level is only offered when the provider
+// accepts it and the model supports it, so the result is the intersection:
+// some gateways (oc2api) advertise the full ladder for every reasoning
+// model, and taking that list verbatim would offer levels the model does
+// not have (hy4-flash is none/high, not none..max). "none" survives when
+// either side lists it, since disabling is a gateway control. A disjoint
+// pair means one side describes a different model, so the provider wins.
+func intersectReasoningEfforts(provider, catalog []string) []string {
+	if catalog == nil {
+		return provider
+	}
+	common := make([]string, 0, len(provider))
+	for _, level := range reasoningEffortLadder {
+		if level == "none" {
+			if slices.Contains(provider, level) || slices.Contains(catalog, level) {
+				common = append(common, level)
+			}
+			continue
+		}
+		if slices.Contains(provider, level) && slices.Contains(catalog, level) {
+			common = append(common, level)
+		}
+	}
+	if len(common) == 0 || (len(common) == 1 && common[0] == "none" && len(provider) > 0 && slices.ContainsFunc(provider, func(e string) bool { return e != "none" })) {
+		return provider
+	}
+	return common
 }
 
 // buildModelDevCapabilityFields returns field diffs between a local model and
@@ -497,6 +553,15 @@ func capabilityDiff(local *model.Model, capability modelCapabilitySource, pricin
 	}
 	if capability.ReasoningKnown && local.Reasoning != capability.Reasoning {
 		fields = append(fields, modelsDevSyncField{Field: "reasoning", Local: local.Reasoning, Upstream: capability.Reasoning})
+	}
+	if capability.ReasoningEfforts != nil {
+		stored := model.ParseReasoningEfforts(local.ReasoningEfforts)
+		if !slices.Equal(stored, capability.ReasoningEfforts) {
+			encoded, err := common.Marshal(capability.ReasoningEfforts)
+			if err == nil {
+				fields = append(fields, modelsDevSyncField{Field: "reasoning_efforts", Local: stored, Upstream: string(encoded)})
+			}
+		}
 	}
 	if capability.ToolCallKnown && local.ToolCall != capability.ToolCall {
 		fields = append(fields, modelsDevSyncField{Field: "tool_call", Local: local.ToolCall, Upstream: capability.ToolCall})
@@ -590,7 +655,7 @@ func planCapabilitySync(state capabilitySyncState) []capabilitySyncItem {
 			continue
 		}
 		upstream, hasUpstream := state.Upstream[name]
-		hasUpstream = hasUpstream && upstream != (upstreamModelMetadata{})
+		hasUpstream = hasUpstream && !upstream.isEmpty()
 		vendor := ""
 		if local != nil {
 			vendor = vendorNameByID[local.VendorID]
