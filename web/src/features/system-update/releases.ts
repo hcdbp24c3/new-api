@@ -28,6 +28,9 @@ export const systemReleaseSchema = z.object({
 
 export type SystemRelease = z.infer<typeof systemReleaseSchema>
 
+/** Releases are checked on this fork, not upstream. */
+export const SYSTEM_UPDATE_REPOSITORY = 'hcdbp24c3/new-api'
+
 type SystemVersion = {
   core: bigint[]
   stage: number
@@ -111,5 +114,5 @@ export function selectLatestRelease(payload: unknown): SystemRelease | null {
 }
 
 export function getSystemReleaseUrl(release: SystemRelease): string {
-  return `https://github.com/QuantumNous/new-api/releases/tag/${encodeURIComponent(release.tag_name)}`
+  return `https://github.com/${SYSTEM_UPDATE_REPOSITORY}/releases/tag/${encodeURIComponent(release.tag_name)}`
 }
