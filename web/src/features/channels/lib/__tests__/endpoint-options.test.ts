@@ -88,3 +88,36 @@ describe('endpoint options', () => {
     expect(hasChannelEndpointOptions(KIMI)).toBe(true)
   })
 })
+
+describe('channel schema endpoint requirement', () => {
+  const base = {
+    name: 'Kimi',
+    type: KIMI,
+    key: 'sk-test',
+    models: 'kimi-k2',
+    group: ['default'],
+    status: 1,
+  }
+
+  test('a type with presets cannot be saved without an endpoint', async () => {
+    const { channelFormSchema } = await import('../channel-form')
+    const result = channelFormSchema.safeParse({ ...base, base_url: '' })
+    expect(result.success).toBe(false)
+    if (!result.success) {
+      expect(result.error.issues.some((i) => i.path[0] === 'base_url')).toBe(
+        true
+      )
+    }
+  })
+
+  test('a saved channel with a preset still validates', async () => {
+    const { channelFormSchema } = await import('../channel-form')
+    const result = channelFormSchema.safeParse({
+      ...base,
+      base_url: 'https://api.kimi.com',
+    })
+    expect(result.error?.issues.some((i) => i.path[0] === 'base_url')).not.toBe(
+      true
+    )
+  })
+})

@@ -43,6 +43,7 @@ import {
   validateAdvancedCustomConfig,
 } from './advanced-custom'
 import { readTaskExtendPluginKeys } from './channel-plugin-extensions'
+import { hasChannelEndpointOptions } from './endpoint-options'
 import { supportsResponsesWebSocket } from './responses-websocket'
 
 // ============================================================================
@@ -321,6 +322,12 @@ export const channelFormSchema = z
       .optional(),
   })
   .superRefine((data, ctx) => {
+    // A channel type that offers endpoint presets must have one chosen: the
+    // backend does not substitute a default at relay time, so an empty
+    // base_url would build a request against a bare path.
+    if (hasChannelEndpointOptions(data.type) && !data.base_url?.trim()) {
+      addRequiredIssue(ctx, 'base_url', 'Choose an endpoint for this channel')
+    }
     if (
       [
         3,
