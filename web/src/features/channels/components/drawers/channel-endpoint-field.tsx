@@ -175,7 +175,11 @@ export function ChannelEndpointField(props: ChannelEndpointFieldProps) {
           )}
           <CommandSeparator />
           <CommandGroup>
-            <CommandItem value={CUSTOM_VALUE} onSelect={startCustom}>
+            <CommandItem
+              value={CUSTOM_VALUE}
+              onSelect={startCustom}
+              onClick={startCustom}
+            >
               <Plus className='size-3.5' />
               <span className='text-sm'>{t('Custom endpoint')}</span>
             </CommandItem>
