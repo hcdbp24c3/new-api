@@ -7904,6 +7904,20 @@
     "Zhipu": "智谱",
     "Zhipu GLM": "智谱GLM",
     "Zhipu V4": "智谱 V4",
-    "Zoom": "缩放"
+    "Zoom": "缩放",
+    "Choose an endpoint": "选择端点",
+    "Pay as you go": "按量付费",
+    "Subscription plan": "订阅套餐",
+    "Custom endpoint": "自定义端点",
+    "Matches preset: {{name}}": "与预设一致：{{name}}",
+    "Use this preset": "使用此预设",
+    "Search endpoints...": "搜索端点…",
+    "No endpoints match": "没有匹配的端点",
+    "Unrecognized endpoint": "未识别",
+    "This endpoint is not in the list for this provider.": "该端点不在该提供商的列表中。",
+    "Choose preset": "选择预设",
+    "Edit as custom": "按自定义编辑",
+    "One key, Anthropic and OpenAI": "一个密钥，同时支持 Anthropic 与 OpenAI",
+    "Read only": "只读"
   }
 }

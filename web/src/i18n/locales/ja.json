@@ -7904,6 +7904,20 @@
     "Zhipu": "Zhipu",
     "Zhipu GLM": "Zhipu GLM",
     "Zhipu V4": "Zhipu V 4",
-    "Zoom": "ズーム"
+    "Zoom": "ズーム",
+    "Choose an endpoint": "エンドポイントを選択",
+    "Pay as you go": "従量課金",
+    "Subscription plan": "サブスクリプション",
+    "Custom endpoint": "カスタムエンドポイント",
+    "Matches preset: {{name}}": "プリセットと一致: {{name}}",
+    "Use this preset": "このプリセットを使う",
+    "Search endpoints...": "エンドポイントを検索…",
+    "No endpoints match": "一致するエンドポイントがありません",
+    "Unrecognized endpoint": "不明",
+    "This endpoint is not in the list for this provider.": "このエンドポイントはこのプロバイダーの一覧にありません。",
+    "Choose preset": "プリセットを選ぶ",
+    "Edit as custom": "カスタムとして編集",
+    "One key, Anthropic and OpenAI": "1 つのキーで Anthropic と OpenAI の両方に対応",
+    "Read only": "閲覧のみ"
   }
 }

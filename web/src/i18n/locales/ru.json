@@ -7904,6 +7904,20 @@
     "Zhipu": "Zhipu",
     "Zhipu GLM": "Zhipu GLM",
     "Zhipu V4": "Zhipu V4",
-    "Zoom": "Zoom"
+    "Zoom": "Zoom",
+    "Choose an endpoint": "Выберите endpoint",
+    "Pay as you go": "Оплата по факту",
+    "Subscription plan": "Подписка",
+    "Custom endpoint": "Свой endpoint",
+    "Matches preset: {{name}}": "Совпадает с пресетом: {{name}}",
+    "Use this preset": "Использовать пресет",
+    "Search endpoints...": "Поиск endpoint…",
+    "No endpoints match": "Нет подходящих endpoint",
+    "Unrecognized endpoint": "Не распознан",
+    "This endpoint is not in the list for this provider.": "Этого endpoint нет в списке этого провайдера.",
+    "Choose preset": "Выбрать пресет",
+    "Edit as custom": "Изменить как свой",
+    "One key, Anthropic and OpenAI": "Один ключ, Anthropic и OpenAI",
+    "Read only": "Только чтение"
   }
 }

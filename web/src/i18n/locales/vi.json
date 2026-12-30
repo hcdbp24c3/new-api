@@ -7904,6 +7904,20 @@
     "Zhipu": "Zhipu",
     "Zhipu GLM": "Zhipu GLM",
     "Zhipu V4": "Zhipu V4",
-    "Zoom": "Zoom"
+    "Zoom": "Zoom",
+    "Choose an endpoint": "Chọn endpoint",
+    "Pay as you go": "Trả theo dùng",
+    "Subscription plan": "Gói cước",
+    "Custom endpoint": "Endpoint tùy chỉnh",
+    "Matches preset: {{name}}": "Trùng preset: {{name}}",
+    "Use this preset": "Dùng preset này",
+    "Search endpoints...": "Tìm endpoint...",
+    "No endpoints match": "Không có endpoint phù hợp",
+    "Unrecognized endpoint": "Không rõ",
+    "This endpoint is not in the list for this provider.": "Endpoint này không có trong danh sách của provider.",
+    "Choose preset": "Chọn preset",
+    "Edit as custom": "Sửa như URL tự nhập",
+    "One key, Anthropic and OpenAI": "Một key, dùng cho cả Anthropic và OpenAI",
+    "Read only": "Chỉ xem"
   }
 }

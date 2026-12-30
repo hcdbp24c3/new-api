@@ -7904,6 +7904,20 @@
     "Zhipu": "Zhipu",
     "Zhipu GLM": "Zhipu GLM",
     "Zhipu V4": "Zhipu V4",
-    "Zoom": "Zoom"
+    "Zoom": "Zoom",
+    "Choose an endpoint": "Choose an endpoint",
+    "Pay as you go": "Pay as you go",
+    "Subscription plan": "Subscription plan",
+    "Custom endpoint": "Custom endpoint",
+    "Matches preset: {{name}}": "Matches preset: {{name}}",
+    "Use this preset": "Use this preset",
+    "Search endpoints...": "Search endpoints...",
+    "No endpoints match": "No endpoints match",
+    "Unrecognized endpoint": "Unrecognized",
+    "This endpoint is not in the list for this provider.": "This endpoint is not in the list for this provider.",
+    "Choose preset": "Choose preset",
+    "Edit as custom": "Edit as custom",
+    "One key, Anthropic and OpenAI": "One key, Anthropic and OpenAI",
+    "Read only": "Read only"
   }
 }
