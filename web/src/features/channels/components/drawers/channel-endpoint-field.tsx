@@ -215,11 +215,6 @@ export function ChannelEndpointField(props: ChannelEndpointFieldProps) {
             >
               {t('Choose preset')}
             </button>
-            {matched && (
-              <span className='text-muted-foreground text-[11px]'>
-                {t('Matches preset: {{name}}', { name: t(matched.label) })}
-              </span>
-            )}
           </div>
         </div>
       ) : (
