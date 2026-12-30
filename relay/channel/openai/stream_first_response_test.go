@@ -310,24 +310,27 @@ func TestOaiStreamHandlerClaudeFinalizesOnlyCleanOutput(t *testing.T) {
 	for _, tc := range []struct {
 		name, body, stopReason string
 		wantError              bool
+		// noOutput marks a stream that carries nothing usable. This fork answers
+		// those with a retryable 502 instead of a 200 with an empty reply.
+		noOutput bool
 	}{
-		{"single text chunk", text + done, "end_turn", false},
-		{"text after role", role + text + done, "end_turn", false},
-		{"tool without finish reason", tool + done, "tool_use", false},
-		{"empty", done, "", false},
-		{"role only", role + done, "", false},
-		{"role followed by usage", role + usage + done, "", false},
-		{"empty object", "data: {}\n\n" + done, "", false},
-		{"bare EOF", text, "", false},
-		{"usage before EOF", text + usage, "", false},
-		{"usage before done", text + usage + done, "end_turn", false},
-		{"explicit stop before EOF", text + `data: {"choices":[{"delta":{},"finish_reason":"stop"}]}` + "\n\n", "end_turn", false},
-		{"empty trailer before EOF", text + "data: {}\n\n", "", false},
-		{"empty trailer before done", text + "data: {}\n\n" + done, "end_turn", false},
-		{"bad frame", text + "data: not-json\n\n" + done, "", false},
-		{"usage after bad frame", text + "data: not-json\n\n" + usage + done, "", false},
-		{"incomplete tool", strings.Replace(tool, `"arguments":"{}"`, `"arguments":"{"`, 1) + done, "", true},
-		{"upstream error", text + `data: {"error":{"message":"upstream failed","type":"server_error"}}` + "\n\n" + done, "", true},
+		{"single text chunk", text + done, "end_turn", false, false},
+		{"text after role", role + text + done, "end_turn", false, false},
+		{"tool without finish reason", tool + done, "tool_use", false, false},
+		{"empty", done, "", false, true},
+		{"role only", role + done, "", false, true},
+		{"role followed by usage", role + usage + done, "", false, true},
+		{"empty object", "data: {}\n\n" + done, "", false, true},
+		{"bare EOF", text, "", false, false},
+		{"usage before EOF", text + usage, "", false, false},
+		{"usage before done", text + usage + done, "end_turn", false, false},
+		{"explicit stop before EOF", text + `data: {"choices":[{"delta":{},"finish_reason":"stop"}]}` + "\n\n", "end_turn", false, false},
+		{"empty trailer before EOF", text + "data: {}\n\n", "", false, false},
+		{"empty trailer before done", text + "data: {}\n\n" + done, "end_turn", false, false},
+		{"bad frame", text + "data: not-json\n\n" + done, "", false, false},
+		{"usage after bad frame", text + "data: not-json\n\n" + usage + done, "", false, false},
+		{"incomplete tool", strings.Replace(tool, `"arguments":"{}"`, `"arguments":"{"`, 1) + done, "", true, false},
+		{"upstream error", text + `data: {"error":{"message":"upstream failed","type":"server_error"}}` + "\n\n" + done, "", true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, recorder, resp, info := newResponsesChatTestContext(t, tc.body, true)
@@ -335,6 +338,11 @@ func TestOaiStreamHandlerClaudeFinalizesOnlyCleanOutput(t *testing.T) {
 			info.RelayFormat = types.RelayFormatClaude
 			info.SetEstimatePromptTokens(11)
 			_, apiErr := OaiStreamHandler(c, info, resp)
+			if tc.noOutput {
+				require.NotNil(t, apiErr, "a stream with no usable output must be a retryable error")
+				assert.Equal(t, http.StatusBadGateway, apiErr.StatusCode)
+				return
+			}
 			require.Nil(t, apiErr)
 			got := recorder.Body.String()
 			assert.Equal(t, tc.wantError, strings.Contains(got, "event: error\n"))

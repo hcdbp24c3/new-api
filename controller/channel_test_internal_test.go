@@ -116,7 +116,7 @@ func TestGetChannelDefaultBaseURLsUsesBuiltInDefaults(t *testing.T) {
 	assert.NotContains(t, response.Data, constant.ChannelTypeAzure)
 	assert.NotContains(t, response.Data, constant.ChannelTypeNewAPI)
 	assert.NotContains(t, response.Data, constant.ChannelTypeTaskPlugin)
-	assert.Equal(t, "https://opencode.ai/inference/openai", response.Data[constant.ChannelTypeOpenCode])
+	assert.Equal(t, "https://opencode.ai/zen/v1", response.Data[constant.ChannelTypeOpenCode])
 }
 
 func TestValidateChannelProxy(t *testing.T) {
@@ -207,7 +207,7 @@ func TestOpenCodeChannelRegistration(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, constant.APITypeOpenCode, apiType)
 	assert.Equal(t, "OpenCode", constant.GetChannelTypeName(constant.ChannelTypeOpenCode))
-	assert.Equal(t, "https://opencode.ai/inference/openai", constant.GetChannelBaseURL(constant.ChannelTypeOpenCode))
+	assert.Equal(t, "https://opencode.ai/zen/v1", constant.GetChannelBaseURL(constant.ChannelTypeOpenCode))
 	assert.Equal(t, "opencode", channelOwnerName(constant.ChannelTypeOpenCode))
 	assert.Equal(t, []constant.EndpointType{
 		constant.EndpointTypeOpenAI,

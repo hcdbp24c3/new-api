@@ -74,7 +74,6 @@ import { MultiSelect } from '@/components/multi-select'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { ComboboxInput } from '@/components/ui/combobox-input'
 import {
   Form,
   FormControl,
@@ -763,22 +762,6 @@ export function ChannelMutateDrawer({
   const currentStatus = formValues.status
   const currentBaseUrl = formValues.base_url
   const currentTaskPluginKey = formValues.task_plugin_key
-  const isAlibabaChannel =
-    currentType === 17 ||
-    (currentType === CHANNEL_TYPE_TASK_PLUGIN &&
-      currentTaskPluginKey === 'alibaba')
-  const bailianBaseUrl =
-    defaultBaseURLs?.[17] || 'https://dashscope.aliyuncs.com'
-  const alibabaEndpoints = useMemo(() => {
-    const singapore = 'https://ap-southeast-1.maas.qwencloudapi.com'
-    return [
-      { value: bailianBaseUrl, label: `${t('Ali')} · ${bailianBaseUrl}` },
-      {
-        value: singapore,
-        label: `${t('QwenCloud (Singapore)')} · ${singapore}`,
-      },
-    ]
-  }, [bailianBaseUrl, t])
   const currentTaskExtendPluginKeys = formValues.task_extend_plugin_keys
   const currentKey = formValues.key
   const currentModels = formValues.models

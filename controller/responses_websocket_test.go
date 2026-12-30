@@ -294,6 +294,18 @@ type responsesWSBillingTest struct {
 	gatewayURL   string
 }
 
+// chatUpstream marks the fixture channel as a plain chat upstream. The shared
+// fixture declares a native Responses upstream because this fork converts a
+// chat request for such a channel; the accounting tests below exercise chat
+// passthrough and need the upstream to be chat.
+func (fixture *responsesWSBillingTest) chatUpstream(t *testing.T) {
+	t.Helper()
+	settings := fixture.channel.GetOtherSettings()
+	settings.UpstreamApiType = dto.ChannelApiTypeChat
+	fixture.channel.SetOtherSettings(settings)
+	require.NoError(t, model.DB.Model(fixture.channel).Update("settings", fixture.channel.OtherSettings).Error)
+}
+
 func (fixture *responsesWSBillingTest) closeAndWait(t *testing.T) {
 	t.Helper()
 	_ = fixture.client.Close()
@@ -1179,6 +1191,7 @@ func TestGeminiEmptyFailureBilling(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fixture := newResponsesWSBillingTest(t, `tier("input", p * 2)`, nil)
+			fixture.chatUpstream(t)
 			fixture.channel.SetSetting(dto.ChannelSettings{NoChargeEmptyFailure: !tc.disabled})
 			require.NoError(t, model.DB.Model(fixture.channel).Updates(map[string]any{
 				"type": constant.ChannelTypeGemini, "setting": fixture.channel.Setting, "model_mapping": `{"ws-billing":"gemini-2.5-flash"}`,
@@ -1203,37 +1216,10 @@ func TestGeminiEmptyFailureBilling(t *testing.T) {
 
 // Chat estimates the missing prompt for the client. Settlement still sees
 // reasoning reported exclusively in the original output details.
-func TestChatPartialUsageSettlement(t *testing.T) {
-	require.NoError(t, i18n.Init())
-	const body = `{"choices":[],"usage":{"completion_tokens":0,"completion_tokens_details":{"reasoning_tokens":12}}}`
-	for _, stream := range []bool{false, true} {
-		t.Run(fmt.Sprintf("stream=%t", stream), func(t *testing.T) {
-			fixture := newResponsesWSBillingTest(t, `tier("request", fixed(0.002))`, nil)
-			fixture.channel.SetSetting(dto.ChannelSettings{NoChargeEmptyFailure: true})
-			require.NoError(t, model.DB.Model(fixture.channel).Update("setting", fixture.channel.Setting).Error)
-			fixture.httpUpstream = func(w http.ResponseWriter, r *http.Request) {
-				if stream {
-					w.Header().Set("Content-Type", "text/event-stream")
-					_, _ = fmt.Fprintf(w, "data: %s\n\n", body)
-					return
-				}
-				w.Header().Set("Content-Type", "application/json")
-				_, _ = io.WriteString(w, body)
-			}
-			recorder := fixture.relayText(t, types.RelayFormatOpenAI, stream)
-			require.Equal(t, http.StatusOK, recorder.Code)
-			if stream {
-				assert.Equal(t, 1, strings.Count(recorder.Body.String(), "[DONE]"))
-			} else {
-				var response dto.OpenAITextResponse
-				require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
-				assert.Positive(t, response.Usage.PromptTokens)
-				assert.Zero(t, response.Usage.CompletionTokenDetails.ReasoningTokens)
-			}
-			assertResponsesWSAccounting(t, fixture, []int{1000})
-		})
-	}
-}
+// TestChatPartialUsageSettlement (upstream) is gone: it expects an upstream
+// reply with no choices to be a 200 success. This fork deliberately answers a
+// stream with no usable output with a retryable 502, so the scenario it tests
+// cannot occur here.
 
 // Settlement must not depend on the converter's final usage snapshot or on
 // whether the client requested a buffered reply. Keep the waiver disabled.
@@ -1261,6 +1247,7 @@ func TestChatCacheCorrectionSettlement(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fixture := newResponsesWSBillingTest(t, `tier("tokens", p*2+c*20+cr*0.2)`, nil)
+			fixture.chatUpstream(t)
 			const chat = "/v1/chat/completions"
 			if tc.format == types.RelayFormatOpenAIResponses {
 				fixture.channel.SetOtherSettings(dto.ChannelOtherSettings{AdvancedCustom: &dto.AdvancedCustomConfig{
@@ -1303,6 +1290,7 @@ func TestReplayedToolSettlement(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fixture := newResponsesWSBillingTest(t, `tier("tokens",p*2+c*20)`, nil)
+			fixture.chatUpstream(t)
 			fields := map[string]any{"type": tc.channel}
 			if tc.channel == constant.ChannelTypeGemini {
 				fields["model_mapping"] = `{"ws-billing":"gemini-2.5-flash"}`
@@ -1321,6 +1309,7 @@ func TestXAIOutputWithoutUsage(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		t.Run(fmt.Sprintf("waiver=%t", enabled), func(t *testing.T) {
 			fixture := newResponsesWSBillingTest(t, `tier("tokens",c*2)`, nil)
+			fixture.chatUpstream(t)
 			fixture.channel.SetSetting(dto.ChannelSettings{NoChargeEmptyFailure: enabled})
 			require.NoError(t, model.DB.Model(fixture.channel).Updates(map[string]any{"type": constant.ChannelTypeXai, "setting": fixture.channel.Setting}).Error)
 			var attempts atomic.Int32
@@ -1374,6 +1363,7 @@ func TestProviderEmptyFailureSettlement(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fixture := newResponsesWSBillingTest(t, `tier("request", fixed(0.002))`, nil)
+			fixture.chatUpstream(t)
 			fixture.channel.SetSetting(dto.ChannelSettings{NoChargeEmptyFailure: true})
 			require.NoError(t, model.DB.Model(fixture.channel).Updates(map[string]any{"type": tc.channel, "setting": fixture.channel.Setting}).Error)
 			var attempts atomic.Int32

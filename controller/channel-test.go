@@ -246,13 +246,23 @@ func runChannelTest(ctx context.Context, channel *model.Channel, testUserID int,
 				}
 				endpoint = constant.EndpointTypeImageGeneration
 			}
-			endpointType = string(endpoint)
+			// providerTestEndpoint also returns the endpoint that already serves
+			// requestPath. That is not an explicit endpoint: an explicit one forces
+			// the native protocol, which skips the relay and the billing that a
+			// channel test is supposed to exercise.
+			if endpointInfo, ok := common.GetDefaultEndpointInfo(endpoint); ok {
+				if path := strings.ReplaceAll(endpointInfo.Path, "{model}", testModel); path != requestPath {
+					endpointType = string(endpoint)
+				}
+			}
 		}
-		info, ok := common.GetDefaultEndpointInfo(constant.EndpointType(endpointType))
-		if !ok {
-			return unsupportedChannelTest(c, "No supported test endpoint is enabled for this model.")
+		if endpointType != "" {
+			info, ok := common.GetDefaultEndpointInfo(constant.EndpointType(endpointType))
+			if !ok {
+				return unsupportedChannelTest(c, "No supported test endpoint is enabled for this model.")
+			}
+			requestPath = strings.ReplaceAll(info.Path, "{model}", testModel)
 		}
-		requestPath = strings.ReplaceAll(info.Path, "{model}", testModel)
 	}
 	// Gemini 原生流式通过 URL action（:streamGenerateContent）表达而非请求体字段，
 	// GeminiChatRequest.IsStream 依据请求 URL 判定，合成请求路径需与生产入口保持一致
