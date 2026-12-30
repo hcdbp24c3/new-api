@@ -21,6 +21,7 @@ import (
 	"github.com/QuantumNous/new-api/relay/channel/claude"
 	"github.com/QuantumNous/new-api/relay/channel/gemini"
 	"github.com/QuantumNous/new-api/relay/channel/lingyiwanwu"
+	"github.com/QuantumNous/new-api/relay/channel/opencode"
 	"github.com/QuantumNous/new-api/relay/channel/openrouter"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 
@@ -116,8 +117,13 @@ func (a *Adaptor) Init(info *relaycommon.RelayInfo) {
 	a.ChannelType = info.ChannelType
 	a.claudeAdaptor.Init(info)
 	a.geminiAdaptor.Init(info)
-	if info.ChannelType == constant.ChannelTypeAzure && info.RelayMode == relayconstant.RelayModeResponses {
-		info.VendorToolUsage = azureResponsesToolUsage
+	if info.RelayMode == relayconstant.RelayModeResponses {
+		if info.ChannelType == constant.ChannelTypeAzure {
+			info.VendorToolUsage = responsesWebSearchUsage("bing_web_search")
+		} else {
+			info.WebSearchBillingKey = info.WebSearchToolKey()
+			info.VendorToolUsage = responsesWebSearchUsage(info.WebSearchBillingKey)
+		}
 	}
 
 	// initialize ThinkingContentInfo when thinking_to_content is enabled
@@ -311,6 +317,11 @@ func (a *Adaptor) SetupRequestHeader(c *gin.Context, header *http.Header, info *
 			header.Set("X-OpenRouter-Title", "New API")
 		}
 	}
+	if info.ChannelType == constant.ChannelTypeOpenCode && c != nil && c.Request != nil {
+		if session := strings.TrimSpace(c.Request.Header.Get("x-opencode-session")); session != "" {
+			header.Set("X-Opencode-Session", session)
+		}
+	}
 	if info.ChannelType == constant.ChannelTypeOpenCode {
 		// Earlier in this function: if !hasAuthOverride { Authorization = "Bearer "+ApiKey }.
 		// Empty ApiKey therefore yields "Bearer " — rewrite to free-tier anonymous.
@@ -497,7 +508,7 @@ func (a *Adaptor) ConvertOpenAIRequest(c *gin.Context, info *relaycommon.RelayIn
 			request.ReasoningEffort = string(canonicalEffort)
 			info.SetReasoningEffort(string(canonicalEffort))
 		}
-		if info.ChannelType == constant.ChannelTypeOpenAI || info.ChannelType == constant.ChannelTypeAzure {
+		if info.ChannelType == constant.ChannelTypeOpenAI || info.ChannelType == constant.ChannelTypeAzure || info.ChannelType == constant.ChannelTypeOpenCode {
 			request.Reasoning = nil
 		}
 	}
@@ -994,6 +1005,8 @@ func (a *Adaptor) GetModelList() []string {
 		return xinference.ModelList
 	case constant.ChannelTypeOpenRouter:
 		return openrouter.ModelList
+	case constant.ChannelTypeOpenCode:
+		return opencode.ModelList
 	default:
 		return ModelList
 	}
@@ -1011,6 +1024,8 @@ func (a *Adaptor) GetChannelName() string {
 		return xinference.ChannelName
 	case constant.ChannelTypeOpenRouter:
 		return openrouter.ChannelName
+	case constant.ChannelTypeOpenCode:
+		return opencode.ChannelName
 	default:
 		return ChannelName
 	}

@@ -120,6 +120,9 @@ export const STATIC_I18N_KEYS = [
   'Connect to a CLIProxyAPI proxy gateway',
   'CLIProxyAPI address, without /v1 (e.g. http://localhost:8317)',
   'CLIProxyAPI api-keys value, or EMPTY if authentication is disabled',
+  'OpenCode',
+  'OpenCode API Key',
+  'Connect to OpenCode model inference services',
 
   'Price per image',
   'Per image',

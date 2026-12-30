@@ -42,6 +42,8 @@ export const CHANNEL_TYPE_LITELLM = 76
 
 export const CHANNEL_TYPE_CLIPROXYAPI = 77
 
+export const CHANNEL_TYPE_OPENCODE = 69
+
 export const CHANNEL_TYPES = {
   0: 'Unknown',
   1: 'OpenAI',
