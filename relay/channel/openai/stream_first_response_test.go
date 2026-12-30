@@ -12,6 +12,7 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/QuantumNous/new-api/constant"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	"github.com/QuantumNous/new-api/relay/common_handler"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/gin-gonic/gin"
@@ -221,8 +222,13 @@ func TestHandleStreamFormatPreservesToolCallDeltas(t *testing.T) {
 			recorder := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(recorder)
 			c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
-			info := &relaycommon.RelayInfo{RelayFormat: types.RelayFormatOpenAI}
-			require.NoError(t, HandleStreamFormat(c, info, data, tc.forceFormat, tc.thinkToContent))
+			// The stream writers read channel settings through the embedded
+			// ChannelMeta, so a bare RelayInfo would nil-deref there.
+			info := &relaycommon.RelayInfo{
+				RelayFormat: types.RelayFormatOpenAI,
+				ChannelMeta: &relaycommon.ChannelMeta{},
+			}
+			require.NoError(t, common_handler.HandleStreamFormat(c, info, data, tc.forceFormat, tc.thinkToContent))
 
 			frame := strings.TrimPrefix(recorder.Body.String(), "data: ")
 			assert.JSONEq(t, calls, ojson.Get(frame, "choices.0.delta.tool_calls").Raw)

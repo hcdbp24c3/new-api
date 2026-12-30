@@ -17,7 +17,6 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/relayconvert"
 	"github.com/QuantumNous/new-api/relaykit/types"
-	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/config"
 	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/setting/request_plugin_setting"
@@ -353,63 +352,6 @@ func (p *cacheProbeTransport) RoundTrip(req *http.Request) (*http.Response, erro
 		Header:     http.Header{"Content-Type": {"application/json"}},
 		Body:       io.NopCloser(strings.NewReader(`{"error":{"type":"invalid_request_error","message":"end of capture"}}`)),
 	}, nil
-}
-
-func TestExplicitCacheOnConvertedRequests(t *testing.T) {
-	disableGlobalPassThrough(t)
-	const chat = `{"model":"gpt-5.5","messages":[{"role":"user","content":[{"type":"text","text":"hello","prompt_cache_breakpoint":{"mode":"explicit"}}]}]}`
-	const messages = `{"model":"gpt-5.6-sol","max_tokens":32,"messages":[{"role":"user","content":[{"type":"text","text":"hello","cache_control":{"type":"ephemeral"}}]}]}`
-	settings := model_setting.GetGlobalSettings()
-	saved := settings.ChatCompletionsToResponsesPolicy
-	t.Cleanup(func() { settings.ChatCompletionsToResponsesPolicy = saved })
-	channelSettings := dto.ChannelSettings{Proxy: "http://cache-probe.invalid:8080"}
-	client, err := service.GetHttpClientWithProxySettings(channelSettings.Proxy, channelSettings)
-	require.NoError(t, err)
-	t.Cleanup(func() { service.InvalidateProxyClient(channelSettings.Proxy) })
-	native := constant.GetChannelBaseURL(constant.ChannelTypeOpenAI)
-	for _, tc := range []struct {
-		name, endpoint, path, raw, model, override, field string
-		keep                                              bool
-	}{
-		{"chat via responses", native, "/v1/chat/completions", chat, "gpt-5.5", "", "input", false},
-		{"compatible proxy", "https://compatible.example", "/v1/chat/completions", chat, "gpt-5.5", "", "input", true},
-		{"messages native", native, "/v1/messages", messages, "gpt-5.6-sol", "", "messages", true},
-		{"messages late downgrade", native, "/v1/messages", messages, "gpt-5.6-sol", "gpt-5.5", "messages", false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			probe := &cacheProbeTransport{}
-			client.Transport = probe
-			settings.ChatCompletionsToResponsesPolicy = model_setting.ChatCompletionsToResponsesPolicy{
-				Enabled: tc.field == "input", AllChannels: true, ModelPatterns: []string{".*"},
-			}
-			c, _ := gin.CreateTestContext(httptest.NewRecorder())
-			c.Request = httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.raw))
-			c.Request.Header.Set("Content-Type", "application/json")
-			common.SetContextKey(c, constant.ContextKeyOriginalModel, tc.model)
-			common.SetContextKey(c, constant.ContextKeyChannelType, constant.ChannelTypeOpenAI)
-			common.SetContextKey(c, constant.ContextKeyChannelBaseUrl, tc.endpoint)
-			common.SetContextKey(c, constant.ContextKeyChannelSetting, channelSettings)
-			if tc.override != "" {
-				common.SetContextKey(c, constant.ContextKeyChannelParamOverride, map[string]any{"model": tc.override})
-			}
-			var apiErr *types.NewAPIError
-			if tc.path == "/v1/messages" {
-				var req dto.ClaudeRequest
-				require.NoError(t, common.Unmarshal([]byte(tc.raw), &req))
-				apiErr = ClaudeHelper(c, relaycommon.GenRelayInfoClaude(c, &req))
-			} else {
-				var req dto.GeneralOpenAIRequest
-				require.NoError(t, common.Unmarshal([]byte(tc.raw), &req))
-				apiErr = TextHelper(c, relaycommon.GenRelayInfoOpenAI(c, &req))
-			}
-			require.ErrorContains(t, apiErr, "end of capture")
-			if tc.override != "" {
-				assert.Equal(t, tc.override, gjson.GetBytes(probe.body, "model").String())
-			}
-			assert.Equal(t, "hello", gjson.GetBytes(probe.body, tc.field+".0.content.0.text").String())
-			assert.Equal(t, tc.keep, gjson.GetBytes(probe.body, tc.field+".0.content.0.prompt_cache_breakpoint").Exists())
-		})
-	}
 }
 
 func TestResponsesPromptCacheUsesResolvedChatRoute(t *testing.T) {

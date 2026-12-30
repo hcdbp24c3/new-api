@@ -165,19 +165,13 @@ func applyTokenQuotaDelta(tx *gorm.DB, id, delta int) error {
 }
 
 func reserveUserQuotaDB(id int, quota int) (bool, error) {
+	// One statement for both cases: an unlimited wallet may reserve without a
+	// balance and keeps its balance untouched, a limited wallet must cover the
+	// reservation. Two UPDATEs here would also fire every gorm update hook twice
+	// per reservation.
 	result := DB.Model(&User{}).
-		Where("id = ? AND unlimited_quota = ?", id, commonTrueVal).
-		Update("quota", gorm.Expr("quota - ?", quota))
-	if result.Error == nil && result.RowsAffected == 1 {
-		return true, nil
-	}
-	if result.Error != nil {
-		return false, result.Error
-	}
-
-	result = DB.Model(&User{}).
-		Where("id = ? AND quota >= ?", id, quota).
-		Update("quota", gorm.Expr("quota - ?", quota))
+		Where("id = ? AND (unlimited_quota = ? OR quota >= ?)", id, commonTrueVal, quota).
+		Update("quota", gorm.Expr("CASE WHEN unlimited_quota = ? THEN quota ELSE quota - ? END", commonTrueVal, quota))
 	return result.RowsAffected == 1, result.Error
 }
 
