@@ -147,9 +147,9 @@ import {
   getTaskPluginOptions,
   refreshCodexCredential,
 } from '../../api'
+import { hasChannelEndpointOptions } from '../../lib/endpoint-options'
 import {
   ADD_MODE_OPTIONS,
-  CHANNEL_BASE_URL_OPTIONS,
   CLAUDE_FIELD_PASSTHROUGH_TYPES,
   CHANNEL_STATUS_LABELS,
   CHANNEL_TYPE_NEW_API,
@@ -257,6 +257,7 @@ import {
   ChannelConfigurationStatusIndicator,
 } from './channel-configuration'
 import { ChannelPluginConfigFields } from './channel-plugin-config-fields'
+import { ChannelEndpointField } from './channel-endpoint-field'
 import { ChannelProviderPicker } from './channel-provider-picker'
 import { ChannelRequestPluginsField } from './channel-request-plugins-field'
 import { PluginCredentialPanel } from './plugin-credential-panel'
@@ -455,88 +456,6 @@ function SubHeading(props: {
       {props.status && (
         <ChannelConfigurationStatusIndicator status={props.status} />
       )}
-    </div>
-  )
-}
-
-// ============================================================================
-// BaseURLSelector — generic endpoint picker for channel types with predefined URLs
-// Renders a Select with predefined endpoints + custom option.
-// Selecting a predefined endpoint sets the base_url form value directly.
-// Selecting "Custom URL" clears base_url so the user can type manually.
-// ============================================================================
-
-const CUSTOM_URL_VALUE = '__custom__'
-
-function BaseURLSelector({
-  type,
-  sensitiveLocked,
-  baseValue,
-  onBaseUrlChange,
-}: {
-  type: number
-  sensitiveLocked: boolean
-  baseValue: string
-  onBaseUrlChange: (url: string) => void
-}) {
-  const { t } = useTranslation()
-  const options = CHANNEL_BASE_URL_OPTIONS[type]
-  const selectId = useId()
-
-  const selectItems = useMemo(() => {
-    if (!options) return []
-    return [
-      ...options.map((opt) => ({
-        value: opt.value,
-        label: t(opt.label),
-      })),
-      { value: CUSTOM_URL_VALUE, label: t('Custom URL') },
-    ]
-  }, [options, t])
-
-  const resolvedValue = useMemo(() => {
-    if (!options) return ''
-    if (options.some((opt) => opt.value === baseValue)) return baseValue
-    if (baseValue && baseValue !== '') return CUSTOM_URL_VALUE
-    return ''
-  }, [options, baseValue])
-
-  if (!options || options.length === 0) return null
-
-  return (
-    <div className='space-y-2'>
-      <label htmlFor={selectId} className='text-sm leading-none font-medium'>
-        {t('API Endpoint')}
-      </label>
-      <Select
-        disabled={sensitiveLocked}
-        items={selectItems}
-        onValueChange={(val) => {
-          const v = val ?? ''
-          if (v === CUSTOM_URL_VALUE) {
-            onBaseUrlChange('')
-          } else {
-            onBaseUrlChange(v)
-          }
-        }}
-        value={resolvedValue}
-      >
-        <SelectTrigger
-          id={selectId}
-          className='[&_*[data-slot=select-value]]:line-clamp-none'
-        >
-          <SelectValue placeholder={t('Select endpoint')} />
-        </SelectTrigger>
-        <SelectContent alignItemWithTrigger={false}>
-          <SelectGroup>
-            {selectItems.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                <span className='whitespace-nowrap'>{item.label}</span>
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
     </div>
   )
 }
@@ -1319,18 +1238,6 @@ export function ChannelMutateDrawer({
   useEffect(() => {
     if (isEditing) return // Don't auto-set defaults when editing
 
-    // Auto-select first predefined base URL when type has predefined options
-    const predefinedOptions = CHANNEL_BASE_URL_OPTIONS[currentType]
-    if (predefinedOptions && predefinedOptions.length > 0) {
-      const currentBaseUrlValue = form.getValues('base_url')
-      if (!currentBaseUrlValue || currentBaseUrlValue === '') {
-        form.setValue('base_url', predefinedOptions[0].value, {
-          shouldDirty: false,
-          shouldValidate: true,
-        })
-      }
-    }
-
     // Type 18 (Xunfei) - set default other (version)
     if (currentType === 18) {
       const currentOther = form.getValues('other')
@@ -1339,15 +1246,6 @@ export function ChannelMutateDrawer({
       }
     }
   }, [currentType, isEditing, form])
-
-  useEffect(() => {
-    if (currentType !== 45 || currentBaseUrl !== 'doubao-coding-plan') return
-
-    form.setValue('base_url', 'https://ark.cn-beijing.volces.com', {
-      shouldDirty: false,
-      shouldValidate: true,
-    })
-  }, [currentBaseUrl, currentType, form])
 
   useEffect(() => {
     if (isEditing || supportsMultiKeyAddMode) return
@@ -1362,6 +1260,8 @@ export function ChannelMutateDrawer({
   // Validate base_url - warn if it ends with /v1
   useEffect(() => {
     if (!currentBaseUrl || !currentBaseUrl.endsWith('/v1')) return
+    // The endpoint picker shows the same warning inline.
+    if (hasChannelEndpointOptions(currentType)) return
 
     // Show warning toast
     const timer = setTimeout(() => {
@@ -1375,7 +1275,7 @@ export function ChannelMutateDrawer({
 
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentBaseUrl])
+  }, [currentBaseUrl, currentType])
 
   // Handle key deduplication
   const handleDeduplicateKeys = () => {
@@ -4730,18 +4630,29 @@ export function ChannelMutateDrawer({
               />
             )}
 
-            {/* Base URL selector — renders Select when predefined URLs exist */}
-            {CHANNEL_BASE_URL_OPTIONS[currentType] && (
-              <BaseURLSelector
-                type={currentType}
-                sensitiveLocked={sensitiveLocked}
-                baseValue={currentBaseUrl ?? ''}
-                onBaseUrlChange={(url) =>
-                  form.setValue('base_url', url, {
-                    shouldDirty: true,
-                    shouldValidate: true,
-                  })
-                }
+            {/* Endpoint picker — one control for channel types with presets */}
+            {hasChannelEndpointOptions(currentType) && (
+              <FormField
+                control={form.control}
+                name='base_url'
+                render={({ field }) => (
+                  <FormItem>
+                    <ChannelEndpointField
+                      type={currentType}
+                      value={field.value ?? ''}
+                      disabled={sensitiveLocked}
+                      required={currentType === 45}
+                      invalid={Boolean(form.formState.errors.base_url)}
+                      onChange={(value) =>
+                        form.setValue('base_url', value, {
+                          shouldDirty: true,
+                          shouldValidate: true,
+                        })
+                      }
+                    />
+                    <FormMessage />
+                  </FormItem>
+                )}
               />
             )}
 
@@ -4749,14 +4660,12 @@ export function ChannelMutateDrawer({
             {currentType !== 3 &&
               currentType !== 8 &&
               currentType !== 22 &&
-              currentType !== 36 && (
+              currentType !== 36 &&
+              !hasChannelEndpointOptions(currentType) && (
                 <FormField
                   control={form.control}
                   name='base_url'
                   render={({ field }) => {
-                    const isEndpointPreset = CHANNEL_BASE_URL_OPTIONS[
-                      currentType
-                    ]?.some((option) => option.value === field.value)
                     return (
                       <FormItem>
                         <FormLabel
@@ -4771,16 +4680,7 @@ export function ChannelMutateDrawer({
                           {t('Base URL')}
                         </FormLabel>
                         <FormControl>
-                          <Input
-                            placeholder={
-                              isEndpointPreset
-                                ? (field.value ?? '')
-                                : baseUrlPlaceholder
-                            }
-                            {...field}
-                            value={isEndpointPreset ? '' : field.value}
-                            disabled={isEndpointPreset}
-                          />
+                          <Input placeholder={baseUrlPlaceholder} {...field} />
                         </FormControl>
                         {currentType !== CHANNEL_TYPE_TASK_PLUGIN && (
                           <FormDescription>
