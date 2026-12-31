@@ -432,10 +432,7 @@ test('a provider with presets offers one endpoint field and no separate Base URL
   expect(screen.queryByRole('textbox', { name: 'Base URL' })).toBeNull()
 })
 
-// Known defect: selecting "Custom endpoint" in the picker does not switch the
-// field to the custom input under jsdom yet. Recorded here rather than removed;
-// editing an existing non-preset URL (the next test) covers the custom state.
-test.fails('choosing a custom endpoint keeps the current value editable', async () => {
+test('choosing a custom endpoint keeps the current value editable', async () => {
   editingChannel.type = 25
   editingChannel.base_url = 'https://api.kimi.com'
   const user = userEvent.setup()

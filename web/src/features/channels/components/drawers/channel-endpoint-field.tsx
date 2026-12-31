@@ -126,9 +126,13 @@ export function ChannelEndpointField(props: ChannelEndpointFieldProps) {
   )
   const payAsYouGo = options.filter((option) => option.kind === 'payg')
   const plans = options.filter((option) => option.kind === 'plan')
-  const matched = matchChannelEndpoint(props.type, props.value)
-  const custom = !matched && (customIntent || looksLikeEndpointUrl(props.value))
-  const unknown = !matched && !custom && Boolean(props.value.trim())
+  const matchedPreset = matchChannelEndpoint(props.type, props.value)
+  // A custom endpoint wins over a preset: choosing it while a preset is
+  // selected must open the URL input, not keep showing the preset.
+  const custom =
+    customIntent || (!matchedPreset && looksLikeEndpointUrl(props.value))
+  const matched = custom ? undefined : matchedPreset
+  const unknown = !custom && !matched && Boolean(props.value.trim())
 
   const selectPreset = (option: ChannelEndpointOption) => {
     props.onChange(option.value)
